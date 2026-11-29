@@ -259,9 +259,10 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           <form action={addPaymentAction} className="form-grid four" style={{ marginTop: 14 }}>
             <input type="hidden" name="order_id" value={id} />
             <label>Date<input type="date" name="paid_on" defaultValue={today} required /></label>
-            <label>Amount ({order.currency})<input type="number" name="amount" min="0.01" step="any" required /></label>
+            <label>Amount ({order.currency})<input type="number" name="amount" step="any" required placeholder="e.g. 500 or -200" /></label>
             <label>Note<input name="note" maxLength={1000} placeholder="e.g. bank transfer" /></label>
             <div style={{ alignSelf: "end" }}><button className="btn" type="submit">Record payment</button></div>
+            <div className="small muted" style={{ gridColumn: "1 / -1" }}>Overpaid? Record a negative amount (e.g. -200) to take that money out of this order's balance, and record the same amount as a normal payment on the order where you use it.</div>
           </form>
         )}
       </div>

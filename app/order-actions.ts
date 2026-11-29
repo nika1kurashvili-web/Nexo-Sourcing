@@ -301,8 +301,10 @@ export async function addPaymentAction(formData: FormData) {
   const db = adminDb();
   await loadOrder(db, orderId);
   let amount: number | null;
-  try { amount = parseAmount(formData.get("amount"), "amount", { min: 0.01, max: 999999999 }); }
+  // A negative amount takes money back out of an overpaid balance (e.g. -200 after it was used on another order).
+  try { amount = parseAmount(formData.get("amount"), "amount", { min: -999999999, max: 999999999, allowNegative: true }); }
   catch (error) { back(orderId, error instanceof Error ? error.message : "Invalid amount."); }
+  if (amount === 0) back(orderId, "The amount cannot be 0.");
   const paidOn = text(formData, "paid_on");
   if (!validDate(paidOn)) back(orderId, "Enter a valid payment date.");
   const { error } = await db.from("sourcing_order_payments").insert({

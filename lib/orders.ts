@@ -45,13 +45,13 @@ export function money(value: number | string | null | undefined, currency: strin
 }
 
 // "" -> null, otherwise a finite number in range. Throws a readable error.
-export function parseAmount(raw: unknown, label: string, opts: { min?: number; max?: number; allowEmpty?: boolean } = {}) {
+export function parseAmount(raw: unknown, label: string, opts: { min?: number; max?: number; allowEmpty?: boolean; allowNegative?: boolean } = {}) {
   const text = String(raw ?? "").trim().replace(",", ".");
   if (text === "") {
     if (opts.allowEmpty) return null;
     throw new Error(`Enter ${label}.`);
   }
-  if (!/^\d+(\.\d+)?$/.test(text)) throw new Error(`Invalid ${label}.`);
+  if (!(opts.allowNegative ? /^-?\d+(\.\d+)?$/ : /^\d+(\.\d+)?$/).test(text)) throw new Error(`Invalid ${label}.`);
   const value = Number(text);
   const min = opts.min ?? 0, max = opts.max ?? 9999999;
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(`Invalid ${label}.`);
