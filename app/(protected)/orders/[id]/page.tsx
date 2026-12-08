@@ -4,7 +4,7 @@ import { requireSourcingAccess } from "@/lib/auth";
 import { adminDb } from "@/lib/admin-db";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 import {
-  addOrderItemsAction, addPaymentAction, approveProposalAction, approveProposalById, deleteOrderAction, deletePaymentAction,
+  addCustomLineAction, addOrderItemsAction, addPaymentAction, approveProposalAction, approveProposalById, deleteOrderAction, deletePaymentAction,
   rejectProposalById, removeOrderItemById, setAllReadyById, setItemReadyById, saveOrderItemsAction, setCompletionDateAction, setOrderStatusAction, updateOrderNameAction, updateOrderNoteAction
 } from "@/app/order-actions";
 import { STATUS_LABELS, balanceTone, completionInfo, seenState, formatDate, lineTotal, money, orderTotals, todayInTbilisi, type OrderStatus } from "@/lib/orders";
@@ -163,7 +163,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                       ? <a href={photoUrl.get(item.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={photoUrl.get(item.product_id)} alt={item.product_name} loading="lazy" /></a>
                       : <div className="order-thumb empty">—</div>}</td>
                     <td className="code-cell">{item.sku ?? "—"}</td>
-                    <td>{item.product_name}{item.product_id === null && <div className="small muted">removed from catalog</div>}</td>
+                    <td>{item.product_name}{item.product_id === null && (item.sku ? <div className="small muted">removed from catalog</div> : <div className="small muted">extra line</div>)}</td>
                     <td>{editable ? <input type="number" name={`qty_${item.id}`} defaultValue={Number(item.quantity)} min="0.01" step="any" style={{ width: 78 }} />
                       : Number(item.quantity).toLocaleString("en-GB")}
                       {item.proposed_quantity !== null && <div className="small" style={{ color: "#72510a" }}>supplier: <strong>{Number(item.proposed_quantity).toLocaleString("en-GB")}</strong></div>}</td>
@@ -229,6 +229,20 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 orderId={id} orderCurrency={order.currency} action={addOrderItemsAction} />
             )}
           </div>
+        </details>
+      )}
+
+      {editable && (
+        <details className="card" style={{ marginBottom: 14 }}>
+          <summary>+ Add an extra line (shipping, fee, packaging…)</summary>
+          <form action={addCustomLineAction} className="form-grid four" style={{ marginTop: 12 }}>
+            <input type="hidden" name="order_id" value={id} />
+            <label>Name<input name="name" list="extra-line-names" defaultValue="Shipping" maxLength={200} required /></label>
+            <datalist id="extra-line-names"><option value="Shipping" /><option value="Delivery" /><option value="Packaging" /><option value="Fee" /></datalist>
+            <label>Quantity<input type="number" name="quantity" min="0.01" step="any" defaultValue="1" required /></label>
+            <label>Price ({order.currency})<input type="number" name="unit_price" min="0" step="any" placeholder="optional" /></label>
+            <div style={{ alignSelf: "end" }}><button className="btn" type="submit">Add line</button></div>
+          </form>
         </details>
       )}
 

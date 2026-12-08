@@ -92,6 +92,27 @@ export async function addOrderItemsAction(formData: FormData) {
   done(orderId);
 }
 
+// An extra line that is not a catalog product (shipping, a fee, packaging...). Works on any order of any supplier.
+export async function addCustomLineAction(formData: FormData) {
+  await requireSourcingAccess();
+  const orderId = text(formData, "order_id");
+  const db = adminDb();
+  const order = await loadOrder(db, orderId);
+  if (!["draft", "sent"].includes(order.status)) back(orderId, "This order is locked. Reopen it to change lines.");
+  const name = text(formData, "name").slice(0, 200);
+  if (!name) back(orderId, "Enter a name for the line (e.g. Shipping).");
+  let quantity: number | null;
+  let unitPrice: number | null;
+  try {
+    quantity = parseAmount(formData.get("quantity") || "1", "quantity", { min: 0.01, max: 9999999 });
+    unitPrice = parseAmount(formData.get("unit_price"), "price", { min: 0, max: 9999999, allowEmpty: true });
+  } catch (error) { back(orderId, error instanceof Error ? error.message : "Invalid number."); }
+  const { error } = await db.from("sourcing_order_items").insert({ order_id: orderId, product_id: null, sku: null, product_name: name, quantity, unit_price: unitPrice });
+  if (error) back(orderId, "Unable to add the line.");
+  await markChanged(db, orderId);
+  done(orderId);
+}
+
 // Saves quantity and price for every line in one go.
 export async function saveOrderItemsAction(formData: FormData) {
   await requireSourcingAccess();
