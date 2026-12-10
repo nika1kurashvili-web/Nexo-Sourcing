@@ -141,13 +141,16 @@ export default async function ProductsPage({ searchParams }: {
   if (companyFilter) productQuery = productQuery.eq("sourcing_company_products.company_id", companyFilter);
   if (search) productQuery = productQuery.or(`name.ilike.%${search}%,sku.ilike.%${search}%`);
 
-  // Approvals are always loaded in full (not filtered or paged) so nothing can hide from you.
-  const [suppliersResult, productsResult, changesResult, linksResult, pendingResult] = await Promise.all([
+  // Approvals are loaded in full (not filtered or paged) on the first page, so nothing can hide from you.
+  // Later pages skip them: they are the heaviest queries and are not shown there anyway.
+  const noRows = { data: [] as any[], error: null };
+  const [suppliersResult, productsResult, changesResult, linksResult, pendingResult, companiesResult] = await Promise.all([
     db.from("sourcing_suppliers").select("id,name").order("name"),
     productQuery,
-    db.from("sourcing_product_changes").select("id,product_id,kind,payload,created_at, sourcing_products(*, sourcing_suppliers(name))").eq("status", "pending").order("created_at").limit(200),
+    page === 1 ? db.from("sourcing_product_changes").select("id,product_id,kind,payload,created_at, sourcing_products(*, sourcing_suppliers(name))").eq("status", "pending").order("created_at").limit(200) : noRows,
     db.from("sourcing_catalog_links").select("id,supplier_id,token_encrypted").eq("active", true),
-    db.from("sourcing_products").select("*, sourcing_suppliers(name)").eq("status", "pending").order("created_at").limit(200)
+    page === 1 ? db.from("sourcing_products").select("*, sourcing_suppliers(name)").eq("status", "pending").order("created_at").limit(200) : noRows,
+    db.from("sourcing_companies").select("id,name").order("name")
   ]);
 
   if (productsResult.error?.code === "PGRST103") redirect("/products"); // page number beyond the last page
@@ -171,9 +174,11 @@ export default async function ProductsPage({ searchParams }: {
   const changeByProduct = new Map<string, any>(changes.map(change => [change.product_id, change]));
 
   const ids = Array.from(new Set<string>([...allProducts, ...pendingProducts, ...changes.map(change => change.sourcing_products)].map(product => product.id as string)));
-  const imageResult = ids.length
-    ? await db.from("sourcing_product_images").select("id,product_id,object_path,approved").eq("ready", true).in("product_id", ids).order("created_at")
-    : { data: [] };
+  // Photos and company marks for these products, fetched together.
+  const [imageResult, assignedResult] = await Promise.all([
+    ids.length ? db.from("sourcing_product_images").select("id,product_id,object_path,approved").eq("ready", true).in("product_id", ids).order("created_at") : Promise.resolve({ data: [] }),
+    allProducts.length ? db.from("sourcing_company_products").select("product_id,company_id,sell_price,currency").in("product_id", allProducts.map(product => product.id)) : Promise.resolve({ data: [], error: null })
+  ]);
   const images: any[] = imageResult.data ?? [];
   const settingsResult = await settingsPromise;
   const costSettings: CostSettings = { land: { ...COST_DEFAULTS.land }, air: { ...COST_DEFAULTS.air } };
@@ -199,10 +204,6 @@ export default async function ProductsPage({ searchParams }: {
 
   const visible = allProducts;
   // Which companies see each product (Nexo only). A missing table just hides this editor.
-  const [companiesResult, assignedResult] = await Promise.all([
-    db.from("sourcing_companies").select("id,name").order("name"),
-    visible.length ? db.from("sourcing_company_products").select("product_id,company_id,sell_price,currency").in("product_id", visible.map(product => product.id)) : Promise.resolve({ data: [], error: null })
-  ]);
   const companyPortalReady = !companiesResult.error && !assignedResult.error;
   const companyList: any[] = companiesResult.data ?? [];
   const assignedByProduct = new Map<string, any[]>();
