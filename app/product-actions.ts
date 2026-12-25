@@ -30,6 +30,9 @@ function productsFail(text: string): never {
   redirect("/products?company_error=" + encodeURIComponent(text));
 }
 
+const isCodeTaken = (error: any) => /sourcing_products_supplier_sku/.test(error?.message ?? "");
+const CODE_TAKEN = "This supplier already has a product with that code.";
+
 export async function saveProductAction(input: { id?: string; supplierId?: string; fields: Record<string, unknown> }) {
   const { user } = await requireSourcingAccess();
   try {
@@ -37,8 +40,10 @@ export async function saveProductAction(input: { id?: string; supplierId?: strin
     const values = parseProductFields(input?.fields, { staff: true });
     if (input.id) {
       if (!UUID_PATTERN.test(input.id)) return { error: "Invalid product." };
+      if (input.fields.sku !== undefined && !values.sku) return { error: "Product code is required." };
       const { data, error } = await db.from("sourcing_products")
         .update({ ...values, updated_at: new Date().toISOString() }).eq("id", input.id).select("id").maybeSingle();
+      if (isCodeTaken(error)) return { error: CODE_TAKEN };
       if (error) {
         console.error("Product save failed", error);
         if (/shipping_method/.test(error.message ?? "")) return { error: "The database is missing the shipping method column. Run supabase/migrations/20261014_shipping_method.sql in the Supabase SQL Editor, then try again." };
@@ -53,6 +58,7 @@ export async function saveProductAction(input: { id?: string; supplierId?: strin
       ...values, supplier_id: input.supplierId, status: "approved", created_by_supplier: false,
       created_by: user.id, approved_by: user.id, approved_at: now
     }).select("id").single();
+    if (isCodeTaken(error)) return { error: CODE_TAKEN };
     if (error || !data) return { error: "Unable to create the product." };
     revalidatePath("/products");
     return { id: data.id as string };
@@ -164,7 +170,7 @@ export async function decideSubmissionAction(formData: FormData) {
   revalidatePath("/products");
   if (error) {
     console.error("Supplier submission decision failed", error);
-    productsFail(/sourcing_products_supplier_sku/.test(error.message ?? "") ? "This supplier already has a product with that code." : "Unable to save your decision. Reload the page and try again.");
+    productsFail(isCodeTaken(error) ? CODE_TAKEN : "Unable to save your decision. Reload the page and try again.");
   }
   await removeStoragePaths(db, data?.removed_paths);
 }
