@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingButton } from "@/components/PendingButton";
 import { useState, type ReactNode } from "react";
 import { ProductCompanies } from "@/components/ProductCompanies";
 import { moveProductSupplierAction } from "@/app/product-actions";
@@ -23,11 +24,11 @@ export function ProductCompaniesFold(props: Parameters<typeof ProductCompanies>[
 export function ProductSupplierFold({ productId, supplierId, suppliers }: { productId: string; supplierId: string; suppliers: { id: string; name: string }[] }) {
   return (
     <LazyDetails summary="Supplier">{() => (
-      <form action={moveProductSupplierAction.bind(null, productId)} className="product-actions">
+      <form key={supplierId} action={moveProductSupplierAction.bind(null, productId)} className="product-actions">
         <select name="supplier_id" defaultValue={supplierId} aria-label="Supplier">
           {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
         </select>
-        <button className="btn sm" type="submit">Change supplier</button>
+        <PendingButton className="btn sm" pendingText="Saving…">Change supplier</PendingButton>
       </form>
     )}</LazyDetails>
   );
