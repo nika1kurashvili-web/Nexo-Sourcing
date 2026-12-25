@@ -68,6 +68,9 @@ export function CompanyCatalog({ token, products }: { token: string; products: C
                 : <div className="company-photo empty">No photo</div>}
               {product.sku && <div className="small muted">{product.sku}</div>}
               <div className="product-title">{product.name}</div>
+              {product.availability && <div>{product.availability === "in_stock"
+                ? <span className="badge success" lang="ka">მარაგშია</span>
+                : <span className="badge warning" lang="ka">წინასწარ შესაკვეთია</span>}</div>}
               <div><strong>{product.price === null ? "Price on request" : `${product.currency} ${fmt(product.price)}`}</strong></div>
               <label className="small">Quantity
                 <input inputMode="decimal" value={qty[product.id] ?? ""} placeholder="0" aria-invalid={(qty[product.id] ?? "").trim() !== "" && parseQuantityText(qty[product.id]) === null}
