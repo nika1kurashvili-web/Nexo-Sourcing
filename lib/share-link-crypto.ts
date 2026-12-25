@@ -52,3 +52,7 @@ export function companyLinkUrl(token: string) {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://sourcing.nexo.ge").replace(/\/+$/, "");
   return `${siteUrl}/company/${token}`;
 }
+
+export function loginPageUrl() {
+  return `${(process.env.NEXT_PUBLIC_SITE_URL || "https://sourcing.nexo.ge").replace(/\/+$/, "")}/login`;
+}

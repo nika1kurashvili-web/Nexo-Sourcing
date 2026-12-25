@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireSourcingAccess } from "@/lib/auth";
+import { normalizeUsername } from "@/lib/company-password";
+import { signInCompany } from "@/lib/company-session";
 import {
   formatRequestDate,
   parseDeadlineInput,
@@ -305,16 +307,25 @@ async function addLog(
 export async function loginAction(
   formData: FormData
 ) {
-  const supabase =
-    await createClient();
-
   const email = String(
-    formData.get("email") ?? ""
+    formData.get("login") ?? ""
   ).trim();
 
   const password = String(
     formData.get("password") ?? ""
   );
+
+  // Staff sign in with an email. A name without "@" is a company's username.
+  if (!email.includes("@")) {
+    const result = await signInCompany(
+      normalizeUsername(email),
+      password
+    );
+    redirect(result === "ok" ? "/company/me" : `/login?error=${result}`);
+  }
+
+  const supabase =
+    await createClient();
 
   const { data, error } =
     await supabase.auth

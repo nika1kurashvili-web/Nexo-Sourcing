@@ -1,22 +1,47 @@
 import "server-only";
+import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll, fetchAllIn } from "@/lib/db-rows";
 import { availabilityOf, posCodesInStock, type Availability } from "@/lib/pos-stock";
+import { readCompanySession } from "@/lib/company-session";
+import { supplierDenied, supplierJson } from "@/lib/supplier-http";
 import { BUCKET, hashToken } from "@/lib/supplier-portal";
 import { TOKEN_PATTERN } from "@/lib/supplier-validation";
 
 export const INVALID_COMPANY_LINK = "This link is invalid or no longer active.";
 export { BUCKET };
 
-// Checks the company link on every request (a revoked link stops working immediately).
+// A signed-in company uses the same pages as an old link, at /company/me instead of /company/<secret>.
+export const SIGNED_IN = "me";
+class SignedOutError extends Error {}
+
+// What a page does when its data cannot be read: a signed-out company goes to the login page,
+// while a temporary fault or a dead link only shows a message.
+export function companyPageError(token: string, error: unknown) {
+  if (error instanceof SignedOutError) redirect("/login");
+  return token === SIGNED_IN ? "The page could not be loaded. Please reload it." : INVALID_COMPANY_LINK;
+}
+
+export function companyDenied(error: unknown) {
+  if (error instanceof SignedOutError) return supplierJson({ error: "You are signed out. Please sign in again." }, 401);
+  return supplierDenied();
+}
+
+// Checks the sign-in or the old link on every request (a blocked login or revoked link stops working immediately).
 export async function companyScope(token: string) {
+  if (token === SIGNED_IN) {
+    const db: any = createAdminClient();
+    const session = await readCompanySession(db);
+    if (!session) throw new SignedOutError();
+    return { db, link: { id: null, company_id: session.companyId } };
+  }
   if (!TOKEN_PATTERN.test(token)) throw new Error(INVALID_COMPANY_LINK);
   const db: any = createAdminClient();
   const hash = hashToken(token);
   const { data: link, error } = await db.from("sourcing_company_links")
     .select("id,company_id").eq("token_hash", hash).eq("active", true).is("revoked_at", null).maybeSingle();
   if (error || !link) throw new Error(INVALID_COMPANY_LINK);
-  return { db, link: link as { id: string; company_id: string }, hash };
+  return { db, link: link as { id: string | null; company_id: string } };
 }
 
 export type CatalogProduct = {
@@ -52,7 +77,7 @@ export async function readCompanyCatalog(token: string) {
       availability: availabilityOf(product.sku, inStock)
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
-  await db.from("sourcing_company_links").update({ last_accessed_at: new Date().toISOString() }).eq("id", link.id).eq("active", true);
+  if (link.id) await db.from("sourcing_company_links").update({ last_accessed_at: new Date().toISOString() }).eq("id", link.id).eq("active", true);
   return { companyName: name, products };
 }
 

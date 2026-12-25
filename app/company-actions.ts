@@ -1,38 +1,17 @@
 "use server";
 
-import { randomBytes, createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSourcingAccess } from "@/lib/auth";
 import { adminDb } from "@/lib/admin-db";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
-import { companyLinkUrl, encryptShareToken } from "@/lib/share-link-crypto";
 import { parsePayment } from "@/lib/company-orders";
 import { BUCKET } from "@/lib/supplier-portal";
 
 // Every action runs requireSourcingAccess() first (staff only) and uses the server-only service client.
 
 const CURRENCIES = ["USD", "CNY", "EUR", "GEL"];
-
-export async function createCompanyLinkAction(companyId: string) {
-  const { user } = await requireSourcingAccess();
-  try {
-    if (!UUID_PATTERN.test(companyId)) return { error: "Invalid company." };
-    const db = adminDb();
-    const { data: company } = await db.from("sourcing_companies").select("id").eq("id", companyId).maybeSingle();
-    if (!company) return { error: "Company not found." };
-    const token = randomBytes(32).toString("hex");
-    const { data, error } = await db.from("sourcing_company_links").insert({
-      company_id: companyId, token_hash: createHash("sha256").update(token).digest("hex"),
-      token_encrypted: encryptShareToken(token), created_by: user.id
-    }).select("id").single();
-    if (error || !data) return { error: "Unable to create the link. Revoke the active link for this company first, or run the 20261017 migration." };
-    revalidatePath("/companies");
-    return { id: data.id as string, url: companyLinkUrl(token) };
-  } catch (error) {
-    return { error: error instanceof Error && error.message ? error.message : "Unable to create the link." };
-  }
-}
 
 export async function revokeCompanyLinkAction(companyId: string, linkId: string) {
   await requireSourcingAccess();
