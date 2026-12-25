@@ -1,4 +1,4 @@
-import { INVALID_COMPANY_LINK, readCompanyCatalog } from "@/lib/company-portal";
+import { companyPageError, readCompanyCatalog } from "@/lib/company-portal";
 import { CompanySession } from "@/components/CompanySession";
 import { CompanyNav } from "@/components/CompanyNav";
 import { CompanyCatalog } from "@/components/CompanyCatalog";
@@ -10,7 +10,7 @@ export default async function CompanyProductsPage({ params }: { params: Promise<
   const { token } = await params;
   let data;
   try { data = await readCompanyCatalog(token); }
-  catch { return <p className="card">{INVALID_COMPANY_LINK}</p>; }
+  catch (error) { return <p className="card">{companyPageError(token, error)}</p>; }
   return (
     <CompanySession token={token}>
       <CompanyNav token={token} active="products" companyName={data.companyName} />

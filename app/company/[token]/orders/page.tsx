@@ -1,4 +1,4 @@
-import { INVALID_COMPANY_LINK, readCompanyOrders } from "@/lib/company-portal";
+import { companyPageError, readCompanyOrders } from "@/lib/company-portal";
 import { lineTotals, paymentSummary } from "@/lib/company-orders";
 import { balanceTone } from "@/lib/orders";
 import { CompanyPayments } from "@/components/CompanyPayments";
@@ -17,7 +17,7 @@ export default async function CompanyOrdersPage({ params }: { params: Promise<{ 
   const { token } = await params;
   let data;
   try { data = await readCompanyOrders(token); }
-  catch { return <p className="card">{INVALID_COMPANY_LINK}</p>; }
+  catch (error) { return <p className="card">{companyPageError(token, error)}</p>; }
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tbilisi" });
   return (
     <CompanySession token={token}>

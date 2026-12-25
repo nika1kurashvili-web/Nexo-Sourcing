@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { BUCKET, companyScope } from "@/lib/company-portal";
+import { BUCKET, companyDenied, companyScope } from "@/lib/company-portal";
 import { parseQuantityText } from "@/lib/company-orders";
 import { imageMime } from "@/lib/supplier-validation";
-import { supplierDenied, supplierJson } from "@/lib/supplier-http";
+import { supplierJson } from "@/lib/supplier-http";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ const EXTENSION: Record<string, string> = { "image/jpeg": "jpg", "image/png": "p
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   let scope;
-  try { scope = await companyScope(token); } catch { return supplierDenied(); }
+  try { scope = await companyScope(token); } catch (error) { return companyDenied(error); }
   if (request.headers.get("origin") !== new URL(request.url).origin || !request.headers.get("content-type")?.startsWith("multipart/form-data")) {
     return supplierJson({ error: "Invalid request." }, 400);
   }

@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { companyScope } from "@/lib/company-portal";
+import { companyDenied, companyScope } from "@/lib/company-portal";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 import { parsePayment } from "@/lib/company-orders";
 import { supplierBody, supplierDenied, supplierJson } from "@/lib/supplier-http";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   let scope;
-  try { scope = await companyScope(token); } catch { return supplierDenied(); }
+  try { scope = await companyScope(token); } catch (error) { return companyDenied(error); }
   let body: Record<string, unknown>;
   try { body = await supplierBody(request, 4000); }
   catch { return supplierJson({ error: "Invalid request." }, 400); }

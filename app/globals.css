@@ -198,3 +198,11 @@ a:hover > .order-thumb{border-color:#7a8796}
 /* Shown when a newer deployment is live and this page is out of date */
 .version-banner { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px); padding: 12px 16px; border-radius: 12px; background: var(--primary); color: #fff; box-shadow: 0 8px 28px rgba(15, 23, 42, 0.3); font-size: 14px; }
 .version-banner .btn { background: #fff; color: var(--primary); border-color: #fff; white-space: nowrap; }
+
+/* Company logins (Companies page) */
+.account-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.account-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin-top:8px}
+.account-handover{display:grid;gap:8px;justify-items:start}
+.account-handover pre{margin:0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+.account-link{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.company-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}

@@ -4,6 +4,10 @@
 
 Deployment, required SQL/environment setup, link controls, security boundaries, and verification are documented in [docs/supplier-portal.md](docs/supplier-portal.md).
 
+## Company logins
+
+Companies sign in at `/login` with a username and password that staff create on the Companies page. Run `supabase/migrations/20261022_company_accounts.sql` first (adds three tables, changes nothing existing). Company logins are separate from Supabase Auth, which is shared with the orders and POS apps. An old `/company/<token>` link keeps working until that company signs in for the first time.
+
 ## Request dates and deadlines
 
 Run `supabase/migrations/20260930_request_deadlines.sql` in Supabase SQL Editor to add the optional request-level `deadline_at` column and its index. This additive migration can safely be rerun and reuses the existing `created_at` column without changing existing request data or RLS. No new environment variables are needed.
