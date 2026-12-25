@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll, fetchAllIn } from "@/lib/db-rows";
+import { availabilityOf, posCodesInStock, type Availability } from "@/lib/pos-stock";
 import { BUCKET, hashToken } from "@/lib/supplier-portal";
 import { TOKEN_PATTERN } from "@/lib/supplier-validation";
 
@@ -20,6 +21,7 @@ export async function companyScope(token: string) {
 
 export type CatalogProduct = {
   id: string; sku: string | null; name: string; price: number | null; currency: string; hasPhoto: boolean;
+  availability: Availability | null;
 };
 
 async function companyName(db: any, companyId: string) {
@@ -32,11 +34,12 @@ async function companyName(db: any, companyId: string) {
 // supplier's own notes (often in Chinese), so they are never selected, like the supplier, their price and internal fields.
 export async function readCompanyCatalog(token: string) {
   const { db, link } = await companyScope(token);
-  const [name, result] = await Promise.all([
+  const [name, result, inStock] = await Promise.all([
     companyName(db, link.company_id),
     fetchAll(() => db.from("sourcing_company_products")
       .select("product_id,sell_price,currency,sourcing_products!inner(id,sku,name,status,sourcing_product_images(id,approved,ready))")
-      .eq("company_id", link.company_id).eq("sourcing_products.status", "approved").order("product_id"))
+      .eq("company_id", link.company_id).eq("sourcing_products.status", "approved").order("product_id")),
+    posCodesInStock(db)
   ]);
   if (result.error) throw new Error(INVALID_COMPANY_LINK);
   const products: CatalogProduct[] = ((result.data ?? []) as any[]).map(row => {
@@ -45,7 +48,8 @@ export async function readCompanyCatalog(token: string) {
     return {
       id: product.id as string, sku: product.sku as string | null, name: product.name as string,
       price: row.sell_price === null ? null : Number(row.sell_price), currency: row.currency as string,
-      hasPhoto: photos.some(photo => photo.approved && photo.ready)
+      hasPhoto: photos.some(photo => photo.approved && photo.ready),
+      availability: availabilityOf(product.sku, inStock)
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
   await db.from("sourcing_company_links").update({ last_accessed_at: new Date().toISOString() }).eq("id", link.id).eq("active", true);
