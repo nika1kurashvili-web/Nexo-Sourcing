@@ -258,8 +258,9 @@ export async function setOrderStatusAction(formData: FormData) {
   } else {
     patch.confirmed_at = null;
   }
-  const { error } = await db.from("sourcing_orders").update(patch).eq("id", orderId).eq("status", order.status);
+  const { data: changed, error } = await db.from("sourcing_orders").update(patch).eq("id", orderId).eq("status", order.status).select("id");
   if (error) back(orderId, "Unable to change the status.");
+  if (!changed?.length) back(orderId, "The status was changed in another window. Check it and try again.");
   revalidatePath("/orders");
   done(orderId);
 }
@@ -341,6 +342,8 @@ export async function deletePaymentAction(formData: FormData) {
   const paymentId = text(formData, "payment");
   const db = adminDb();
   await loadOrder(db, orderId);
-  if (UUID_PATTERN.test(paymentId)) await db.from("sourcing_order_payments").delete().eq("id", paymentId).eq("order_id", orderId);
+  if (!UUID_PATTERN.test(paymentId)) back(orderId, "Unable to delete the payment. Reload the page and try again.");
+  const { error } = await db.from("sourcing_order_payments").delete().eq("id", paymentId).eq("order_id", orderId);
+  if (error) back(orderId, "Unable to delete the payment.");
   done(orderId);
 }

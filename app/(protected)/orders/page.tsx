@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/admin-db";
 import { createOrderAction } from "@/app/order-actions";
 import { ORDER_CURRENCIES, STATUS_LABELS, balanceTone, completionInfo, seenState, formatDate, money, orderTotals, todayInTbilisi, type OrderStatus } from "@/lib/orders";
 import { OrderExcelUpload } from "@/components/OrderExcelUpload";
+import { fetchAllIn } from "@/lib/db-rows";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 
 export const dynamic = "force-dynamic";
@@ -35,9 +36,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const orders: any[] = ordersResult.data ?? [];
   const ids = orders.map(order => order.id);
   const [itemsResult, paymentsResult] = ids.length ? await Promise.all([
-    db.from("sourcing_order_items").select("order_id,quantity,unit_price,proposed_price,proposed_quantity,prepared_at").in("order_id", ids),
-    db.from("sourcing_order_payments").select("order_id,amount").in("order_id", ids)
-  ]) : [{ data: [] }, { data: [] }];
+    fetchAllIn(ids, chunk => db.from("sourcing_order_items").select("order_id,quantity,unit_price,proposed_price,proposed_quantity,prepared_at").in("order_id", chunk).order("id")),
+    fetchAllIn(ids, chunk => db.from("sourcing_order_payments").select("order_id,amount").in("order_id", chunk).order("id"))
+  ]) : [{ data: [], error: null }, { data: [], error: null }];
+  // Never show totals and balances computed from half of the data.
+  if (itemsResult.error || paymentsResult.error) throw new Error("Unable to load the order totals. Reload the page.");
   const items: any[] = itemsResult.data ?? [];
   const payments: any[] = paymentsResult.data ?? [];
 

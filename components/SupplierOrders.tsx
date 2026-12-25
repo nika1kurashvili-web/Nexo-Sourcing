@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LineSearch } from "@/components/LineSearch";
 
@@ -13,12 +13,25 @@ const fmt = (value: number) => value.toLocaleString("en-GB", { minimumFractionDi
 function Line({ token, order, item }: { token: string; order: Order; item: Item }) {
   const router = useRouter();
   const open = order.status === "sent";
-  const [value, setValue] = useState(item.proposed !== null ? String(item.proposed) : item.price !== null ? String(item.price) : "");
-  const [qty, setQty] = useState(item.proposedQty !== null ? String(item.proposedQty) : String(item.quantity));
+  const savedValue = item.proposed !== null ? String(item.proposed) : item.price !== null ? String(item.price) : "";
+  const savedQty = item.proposedQty !== null ? String(item.proposedQty) : String(item.quantity);
+  const [value, setValue] = useState(savedValue);
+  const [qty, setQty] = useState(savedQty);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(item.prepared);
+
+  // When Nexo changes the line, the fields follow, unless the supplier typed something else there.
+  // Otherwise an old price stayed in the field and was sent back as a "correction".
+  const seen = useRef({ value: savedValue, qty: savedQty });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { value: savedValue, qty: savedQty };
+    setValue(current => (current === before.value ? savedValue : current));
+    setQty(current => (current === before.qty ? savedQty : current));
+  }, [savedValue, savedQty]);
+  useEffect(() => { setReady(item.prepared); }, [item.prepared]);
 
   async function toggleReady(next: boolean) {
     setBusy(true); setMessage(""); setFailed(false);
@@ -83,7 +96,7 @@ function Line({ token, order, item }: { token: string; order: Order; item: Item 
           aria-label={`${item.name} is prepared`} style={{ width: 22, height: 22 }} />
       </td>
       <td className="thumb-cell">{item.photoId
-        ? <a href={`/api/supplier-catalog/${token}/images/${item.photoId}`} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={`/api/supplier-catalog/${token}/images/${item.photoId}`} referrerPolicy="no-referrer" alt={item.name} loading="lazy" /></a>
+        ? <a href={`/api/supplier-catalog/${token}/images/${item.photoId}`} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={`/api/supplier-catalog/${token}/images/${item.photoId}?size=thumb`} referrerPolicy="no-referrer" alt={item.name} loading="lazy" /></a>
         : <div className="order-thumb empty">—</div>}</td>
       <td className="code-cell">{item.sku ?? "—"}</td>
       <td>{item.name}</td>
@@ -130,7 +143,7 @@ export function SupplierOrders({ token, supplierName, orders }: { token: string;
         const total = order.items.reduce((sum, item) => sum + (item.price === null ? 0 : Math.round(item.quantity * item.price * 100) / 100), 0);
         const prepared = order.items.filter(item => item.prepared).length;
         const totalQty = Math.round(order.items.reduce((sum, item) => sum + item.quantity, 0) * 100) / 100;
-        const waiting = order.items.filter(item => item.proposed !== null).length;
+        const waiting = order.items.filter(item => item.proposed !== null || item.proposedQty !== null).length;
         const unpriced = order.items.filter(item => item.price === null).length;
         return (
           <details className="card order-fold" key={order.id} onToggle={event => { if ((event.currentTarget as HTMLDetailsElement).open) markSeen(token, order.id); }}>
@@ -151,7 +164,7 @@ export function SupplierOrders({ token, supplierName, orders }: { token: string;
               <div className="stat"><div className="muted small">Prepared</div><div className="stat-value" style={{ fontSize: 20 }}>{prepared} / {order.items.length}</div>
                 <div className="small muted">tick each packed product</div></div>
               <div className="stat"><div className="muted small">Waiting for Nexo</div><div className="stat-value" style={{ fontSize: 20 }}>{waiting}</div>
-                <div className="small muted">price suggestion{waiting === 1 ? "" : "s"}</div></div>
+                <div className="small muted">suggestion{waiting === 1 ? "" : "s"}</div></div>
               <div className="stat"><div className="muted small">Total quantity</div><div className="stat-value" style={{ fontSize: 20 }}>{totalQty.toLocaleString("en-GB")} pcs</div><div className="small muted">{order.items.length} product{order.items.length === 1 ? "" : "s"}</div></div>
             </div>
             <LineSearch><div className="table-wrap order-table"><table>

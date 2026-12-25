@@ -12,14 +12,15 @@
     "test:security": "node --test tests/supplier-portal.test.cjs",
     "test:requests": "node --test tests/request-dates.test.cjs",
     "test:unread": "node --test tests/item-unread.test.cjs",
-    "test:orders": "node --experimental-strip-types --test tests/orders.test.mjs"
+    "test:orders": "node --experimental-strip-types --test tests/orders.test.mjs tests/db-rows.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.4",
-    "next": "^15.5.4",
+    "next": "^15.5.31",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -27,5 +28,10 @@
     "@types/react": "^19.1.16",
     "@types/react-dom": "^19.1.9",
     "typescript": "^5.9.2"
+  },
+  "overrides": {
+    "postcss": "^8.5.35",
+    "semver": "^7.8.6",
+    "source-map-js": "^1.2.2"
   }
 }

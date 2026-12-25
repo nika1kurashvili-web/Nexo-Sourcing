@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAll, fetchAllIn } from "@/lib/db-rows";
 import { INVALID_LINK, hashToken } from "@/lib/supplier-portal";
 import { TOKEN_PATTERN } from "@/lib/supplier-validation";
 
@@ -23,20 +24,19 @@ export async function readCatalog(token: string) {
   const { db, link } = await catalogScope(token);
   const [supplier, products] = await Promise.all([
     db.from("sourcing_suppliers").select("name").eq("id", link.supplier_id).single(),
-    db.from("sourcing_products").select(CATALOG_PRODUCT_COLUMNS).eq("supplier_id", link.supplier_id).order("created_at", { ascending: false })
+    fetchAll(() => db.from("sourcing_products").select(CATALOG_PRODUCT_COLUMNS).eq("supplier_id", link.supplier_id).order("created_at", { ascending: false }).order("id"))
   ]);
   if (supplier.error || products.error) throw new Error(INVALID_LINK);
   const rows = (products.data ?? []) as any[];
-  const ids = rows.map(product => product.id as string);
 
   let images: any[] = [];
   let changes: any[] = [];
-  if (ids.length) {
+  if (rows.length) {
     const [imageResult, changeResult] = await Promise.all([
-      db.from("sourcing_product_images").select("id,product_id,approved").eq("supplier_id", link.supplier_id)
-        .eq("ready", true).in("product_id", ids).order("created_at", { ascending: true }),
-      db.from("sourcing_product_changes").select("product_id,kind,payload,created_at")
-        .eq("supplier_id", link.supplier_id).eq("status", "pending").in("product_id", ids)
+      fetchAll(() => db.from("sourcing_product_images").select("id,product_id,approved").eq("supplier_id", link.supplier_id)
+        .eq("ready", true).order("created_at", { ascending: true }).order("id")),
+      fetchAll(() => db.from("sourcing_product_changes").select("product_id,kind,payload,created_at")
+        .eq("supplier_id", link.supplier_id).eq("status", "pending").order("id"))
     ]);
     if (imageResult.error || changeResult.error) throw new Error(INVALID_LINK);
     images = imageResult.data ?? [];
@@ -68,8 +68,8 @@ export async function readSupplierOrders(token: string) {
   const rows = (orders.data ?? []) as any[];
   let items: any[] = [];
   if (rows.length) {
-    const result = await db.from("sourcing_order_items").select("id,order_id,product_id,sku,product_name,quantity,unit_price,proposed_price,proposed_quantity,prepared_at")
-      .in("order_id", rows.map(order => order.id)).order("created_at");
+    const result = await fetchAllIn(rows.map(order => order.id), chunk => db.from("sourcing_order_items").select("id,order_id,product_id,sku,product_name,quantity,unit_price,proposed_price,proposed_quantity,prepared_at")
+      .in("order_id", chunk).order("created_at").order("id"));
     if (result.error) throw new Error(INVALID_LINK);
     items = result.data ?? [];
   }
@@ -77,8 +77,8 @@ export async function readSupplierOrders(token: string) {
   const productIds = Array.from(new Set(items.map(item => item.product_id).filter(Boolean)));
   const photoOf = new Map<string, string>();
   if (productIds.length) {
-    const photos = await db.from("sourcing_product_images").select("id,product_id,approved,created_at")
-      .eq("supplier_id", link.supplier_id).eq("ready", true).in("product_id", productIds).order("created_at");
+    const photos = await fetchAllIn(productIds, chunk => db.from("sourcing_product_images").select("id,product_id")
+      .eq("supplier_id", link.supplier_id).eq("ready", true).in("product_id", chunk).order("created_at").order("id"));
     if (photos.error) throw new Error(INVALID_LINK);
     for (const photo of (photos.data ?? []) as any[]) if (!photoOf.has(photo.product_id)) photoOf.set(photo.product_id, photo.id);
   }

@@ -87,16 +87,19 @@ export async function setCompanyOrderStatusById(orderId: string, status: string)
   await requireSourcingAccess();
   if (!UUID_PATTERN.test(orderId) || !["new", "accepted", "cancelled"].includes(status)) redirect("/company-orders");
   const db = adminDb();
-  await db.from("sourcing_company_orders").update({ status }).eq("id", orderId);
+  const { error } = await db.from("sourcing_company_orders").update({ status }).eq("id", orderId);
   revalidatePath("/company-orders");
+  revalidatePath(`/company-orders/${orderId}`);
+  if (error) redirect("/company-orders?error=" + encodeURIComponent("Unable to change the order status. Please try again."));
 }
 
 export async function setProposalHandledById(proposalId: string, handled: boolean) {
   await requireSourcingAccess();
   if (!UUID_PATTERN.test(proposalId)) redirect("/company-orders");
   const db = adminDb();
-  await db.from("sourcing_company_proposals").update({ status: handled ? "handled" : "new" }).eq("id", proposalId);
+  const { error } = await db.from("sourcing_company_proposals").update({ status: handled ? "handled" : "new" }).eq("id", proposalId);
   revalidatePath("/company-orders");
+  if (error) redirect("/company-orders?error=" + encodeURIComponent("Unable to update the suggestion. Please try again."));
 }
 
 // ---- Nexo approves a company's product suggestion: it becomes a normal product in Products -----------------

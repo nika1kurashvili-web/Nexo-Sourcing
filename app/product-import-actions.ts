@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireSourcingAccess } from "@/lib/auth";
 import { adminDb } from "@/lib/admin-db";
+import { fetchAll } from "@/lib/db-rows";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 import { readXlsx } from "@/lib/xlsx-lite";
 import { MAX_IMPORT_BYTES, parseProductSheet } from "@/lib/product-import";
@@ -45,7 +46,7 @@ export async function importProductsAction(formData: FormData): Promise<ImportRe
     }
     const { data: supplier } = await db.from("sourcing_suppliers").select("id").eq("id", supplierId).maybeSingle();
     if (!supplier) return fail("Supplier not found.", dryRun);
-    const { data: existing, error: existingError } = await db.from("sourcing_products").select("id,sku").eq("supplier_id", supplierId).limit(20000);
+    const { data: existing, error: existingError } = await fetchAll(() => db.from("sourcing_products").select("id,sku").eq("supplier_id", supplierId).order("id"));
     if (existingError) return fail("Unable to read the current products. Run the latest SQL migration first.", dryRun);
     const bySku = new Map<string, string>((existing ?? []).map((row: any) => [String(row.sku).toLowerCase(), row.id]));
 

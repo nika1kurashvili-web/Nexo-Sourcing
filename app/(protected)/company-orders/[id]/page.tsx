@@ -5,7 +5,9 @@ import { adminDb } from "@/lib/admin-db";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 import { PAYMENT_METHODS, lineProfit, lineTotals, paymentMethodLabel, paymentSummary, profitSummary } from "@/lib/company-orders";
 import { balanceTone } from "@/lib/orders";
-import { BUCKET } from "@/lib/supplier-portal";
+import { photoUrlsFor } from "@/lib/company-order-data";
+import { fetchAll } from "@/lib/db-rows";
+import { UnsavedGuard } from "@/components/UnsavedGuard";
 import { COST_DEFAULTS, COST_FIELDS, SHIPPING_METHODS, computeCost, settingKey, type CostSettings } from "@/lib/landed-cost";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { LineSearch } from "@/components/LineSearch";
@@ -19,24 +21,6 @@ const fmt = (value: number) => value.toLocaleString("en-GB", { minimumFractionDi
 const STATUS: Record<string, { label: string; badge: string }> = {
   new: { label: "New", badge: "warning" }, accepted: { label: "Accepted", badge: "success" }, cancelled: { label: "Cancelled", badge: "danger" }
 };
-
-// First ready photo of each product as a short-lived signed link (staff only), in two round trips.
-async function photoUrlsFor(db: any, productIds: (string | null)[]) {
-  const urls = new Map<string, string>();
-  const ids = Array.from(new Set(productIds.filter((value): value is string => !!value)));
-  if (!ids.length) return urls;
-  const { data: photos } = await db.from("sourcing_product_images").select("product_id,object_path,created_at")
-    .eq("ready", true).in("product_id", ids).order("created_at");
-  const firstPerProduct = new Map<string, string>();
-  for (const photo of photos ?? []) if (!firstPerProduct.has(photo.product_id)) firstPerProduct.set(photo.product_id, photo.object_path);
-  const paths = Array.from(firstPerProduct.values());
-  if (!paths.length) return urls;
-  const { data: signed } = await db.storage.from(BUCKET).createSignedUrls(paths, 3600);
-  const urlByPath = new Map<string, string>();
-  paths.forEach((path, index) => { if (signed?.[index]?.signedUrl) urlByPath.set(path, signed[index].signedUrl); });
-  firstPerProduct.forEach((path, productId) => { const url = urlByPath.get(path); if (url) urls.set(productId, url); });
-  return urls;
-}
 
 export default async function EditCompanyOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const { id } = await params;
@@ -82,14 +66,14 @@ export default async function EditCompanyOrderPage({ params, searchParams }: { p
   }
   const profit = profitSummary(items.map(item => ({ quantity: Number(item.quantity), unit_price: item.unit_price === null ? null : Number(item.unit_price), currency: item.currency, costGel: item.product_id ? costOf.get(item.product_id) : null })), rates);
 
-  const { data: assigned } = await db.from("sourcing_company_products")
+  const { data: assigned } = await fetchAll(() => db.from("sourcing_company_products")
     .select("product_id,sell_price,currency,sourcing_products!inner(id,sku,name,status)")
-    .eq("company_id", order.company_id).eq("sourcing_products.status", "approved").range(0, 999);
+    .eq("company_id", order.company_id).eq("sourcing_products.status", "approved").order("product_id"));
   const inOrder = new Set(items.map(item => item.product_id).filter(Boolean));
   const addable: any[] = (assigned ?? []).filter((row: any) => !inOrder.has(row.product_id))
     .sort((a: any, b: any) => String(a.sourcing_products.name).localeCompare(String(b.sourcing_products.name)));
-  // Photos for the "add products" list too (only when the list is short enough to stay fast).
-  if (addable.length <= 40) {
+  // Photos for the "add products" list too.
+  if (addable.length) {
     const more = await photoUrlsFor(db, addable.map((row: any) => row.product_id).filter((productId: string) => !photoUrl.has(productId)));
     more.forEach((url, productId) => photoUrl.set(productId, url));
   }
@@ -140,14 +124,15 @@ export default async function EditCompanyOrderPage({ params, searchParams }: { p
         <h2 style={{ marginTop: 0 }}>Products <span className="muted small" style={{ fontWeight: 500 }}>· {items.length}</span></h2>
         {items.length === 0 ? <div className="empty">No products yet. Add some below.</div> : (
           <form action={saveCompanyOrderAction.bind(null, order.id)}>
+            <UnsavedGuard>
             {/* Enter inside a field must save, never remove a line: this is the first (default) submit button. */}
-            <button type="submit" tabIndex={-1} aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }}>Save</button>
+            <button type="submit" data-saves="" tabIndex={-1} aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }}>Save</button>
             <LineSearch><div className="table-wrap order-table"><table>
               <thead><tr><th></th><th>Code</th><th>Product</th><th>Quantity</th><th>Price</th><th>Currency</th><th>Line total</th><th>Profit</th><th>Ready</th><th></th></tr></thead>
               <tbody>{items.map(item => (
                 <tr key={item.id}>
                   <td className="thumb-cell">{item.product_id && photoUrl.get(item.product_id)
-                    ? <a href={photoUrl.get(item.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={photoUrl.get(item.product_id)} alt={item.product_name} loading="lazy" /></a>
+                    ? <a href={photoUrl.get(item.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={`${photoUrl.get(item.product_id)}?size=thumb`} alt={item.product_name} loading="lazy" /></a>
                     : <div className="order-thumb empty">—</div>}</td>
                   <td className="code-cell">{item.sku ?? "—"}</td>
                   <td>{item.product_name}{item.product_id === null && <div className="small muted">removed from catalog</div>}</td>
@@ -181,11 +166,12 @@ export default async function EditCompanyOrderPage({ params, searchParams }: { p
             )}
             {profit.counted === 0 && items.length > 0 && <p className="small muted" style={{ marginBottom: 0 }}>Profit is not shown yet: no line has both a sell price and a computable landed cost (set price, box quantity and box size or weight on the products).</p>}
             <div className="product-actions" style={{ marginTop: 12 }}>
-              <button className="btn" type="submit">Save changes</button>
+              <button className="btn" type="submit" data-saves="">Save changes</button>
               <span className="muted small">{preparedCount} of {items.length} ready</span>
               <button className="btn secondary sm" type="submit" formAction={setCompanyAllReadyById.bind(null, order.id, true)} disabled={preparedCount === items.length || order.status === "cancelled"}>Mark all ready</button>
               <button className="btn secondary sm" type="submit" formAction={setCompanyAllReadyById.bind(null, order.id, false)} disabled={preparedCount === 0}>Clear all marks</button>
             </div>
+            </UnsavedGuard>
           </form>
         )}
       </div>
@@ -242,7 +228,7 @@ export default async function EditCompanyOrderPage({ params, searchParams }: { p
               <tbody>{addable.map((row: any) => (
                 <tr key={row.product_id}>
                   <td className="thumb-cell">{photoUrl.get(row.product_id)
-                    ? <a href={photoUrl.get(row.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={photoUrl.get(row.product_id)} alt={row.sourcing_products.name} loading="lazy" /></a>
+                    ? <a href={photoUrl.get(row.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={`${photoUrl.get(row.product_id)}?size=thumb`} alt={row.sourcing_products.name} loading="lazy" /></a>
                     : <div className="order-thumb empty">—</div>}</td>
                   <td className="code-cell">{row.sourcing_products.sku ?? "—"}</td>
                   <td>{row.sourcing_products.name}</td>

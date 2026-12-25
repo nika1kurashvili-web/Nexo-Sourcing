@@ -5,6 +5,8 @@ export const MAX_ORDER_BYTES = 400_000;
 
 // Self-contained (no imports) so the unit test can load it directly.
 function parseQuantity(raw: string) {
+  // "1,500" is one thousand five hundred to some people and one and a half to others: ask, never guess.
+  if (/^[1-9]\d{0,2}(,\d{3})+$/.test(raw.trim())) throw new Error("ambiguous");
   const text = raw.trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(text)) throw new Error("invalid");
   const value = Number(text);
@@ -43,7 +45,10 @@ export function parseOrderSheet(sheet: string[][]): OrderImportParse {
     if (code.length > 60) { problems.push(`Row ${line}: the barcode is longer than 60 characters.`); continue; }
     let quantity: number;
     try { quantity = parseQuantity(qtyText); }
-    catch { problems.push(`Row ${line}: "${qtyText}" is not a valid quantity for ${code}.`); continue; }
+    catch (error) {
+      const hint = error instanceof Error && error.message === "ambiguous" ? " Write it without a comma, e.g. 1500." : "";
+      problems.push(`Row ${line}: "${qtyText}" is not a valid quantity for ${code}.${hint}`); continue;
+    }
     const key = code.toLowerCase();
     const existing = merged.get(key);
     if (existing) {

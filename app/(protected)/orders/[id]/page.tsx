@@ -10,7 +10,9 @@ import {
 import { STATUS_LABELS, balanceTone, completionInfo, seenState, formatDate, lineTotal, money, orderTotals, todayInTbilisi, type OrderStatus } from "@/lib/orders";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { LineSearch } from "@/components/LineSearch";
-import { BUCKET } from "@/lib/supplier-portal";
+import { fetchAll } from "@/lib/db-rows";
+import { photoUrlsFor } from "@/lib/company-order-data";
+import { UnsavedGuard } from "@/components/UnsavedGuard";
 import { OrderProductPicker } from "@/components/OrderProductPicker";
 
 export const dynamic = "force-dynamic";
@@ -25,24 +27,6 @@ function StatusButton({ orderId, to, label, confirm, secondary }: { orderId: str
         : <button className={secondary ? "btn secondary" : "btn"} type="submit">{label}</button>}
     </form>
   );
-}
-
-// First ready photo of each product as a short-lived signed link (staff only), in two round trips.
-async function photoUrlsFor(db: any, productIds: (string | null)[]) {
-  const urls = new Map<string, string>();
-  const ids = Array.from(new Set(productIds.filter((value): value is string => !!value)));
-  if (!ids.length) return urls;
-  const { data: photos } = await db.from("sourcing_product_images").select("product_id,object_path,created_at")
-    .eq("ready", true).in("product_id", ids).order("created_at");
-  const firstPerProduct = new Map<string, string>();
-  for (const photo of photos ?? []) if (!firstPerProduct.has(photo.product_id)) firstPerProduct.set(photo.product_id, photo.object_path);
-  const paths = Array.from(firstPerProduct.values());
-  if (!paths.length) return urls;
-  const { data: signed } = await db.storage.from(BUCKET).createSignedUrls(paths, 3600);
-  const urlByPath = new Map<string, string>();
-  paths.forEach((path, index) => { if (signed?.[index]?.signedUrl) urlByPath.set(path, signed[index].signedUrl); });
-  firstPerProduct.forEach((path, productId) => { const url = urlByPath.get(path); if (url) urls.set(productId, url); });
-  return urls;
 }
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
@@ -69,14 +53,13 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   // Run the two dependent lookups at the same time: products that can still be added, and the photos of the lines.
   const [productsResult, linePhotos] = await Promise.all([
     editable
-      ? db.from("sourcing_products").select("id,sku,name,price,currency").eq("supplier_id", order.supplier_id).eq("status", "approved").order("name").limit(2000)
+      ? fetchAll(() => db.from("sourcing_products").select("id,sku,name,price,currency").eq("supplier_id", order.supplier_id).eq("status", "approved").order("name").order("id"))
       : Promise.resolve({ data: [] as any[] }),
     photoUrlsFor(db, items.map(item => item.product_id))
   ]);
   const photoUrl = linePhotos;
-  // Photos in the "add products" list are only loaded for small catalogs: signing hundreds of links makes the page slow.
   const pickable: any[] = productsResult.data ?? [];
-  if (pickable.length > 0 && pickable.length <= 40) {
+  if (pickable.length > 0) {
     const more = await photoUrlsFor(db, pickable.map(product => product.id).filter(productId => !photoUrl.has(productId)));
     more.forEach((url, productId) => photoUrl.set(productId, url));
   }
@@ -151,8 +134,9 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         {items.length === 0 ? <div className="empty">No products yet. Add some below.</div> : (
           <form action={saveOrderItemsAction}>
             <input type="hidden" name="order_id" value={id} />
+            <UnsavedGuard>
             {/* Enter inside a field must save, never approve or remove a line: this is the first (default) submit button. */}
-            <button type="submit" tabIndex={-1} aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }}>Save</button>
+            <button type="submit" data-saves="" tabIndex={-1} aria-hidden="true" style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }}>Save</button>
             <LineSearch><div className="table-wrap order-table"><table>
               <thead><tr><th>Photo</th><th>Code</th><th>Product</th><th>Quantity</th><th>Price ({order.currency})</th><th>Supplier suggestion</th><th>Line total</th><th>Prepared</th><th></th></tr></thead>
               <tbody>{items.map(item => {
@@ -160,7 +144,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 return (
                   <tr key={item.id}>
                     <td className="thumb-cell">{item.product_id && photoUrl.get(item.product_id)
-                      ? <a href={photoUrl.get(item.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={photoUrl.get(item.product_id)} alt={item.product_name} loading="lazy" /></a>
+                      ? <a href={photoUrl.get(item.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={`${photoUrl.get(item.product_id)}?size=thumb`} alt={item.product_name} loading="lazy" /></a>
                       : <div className="order-thumb empty">—</div>}</td>
                     <td className="code-cell">{item.sku ?? "—"}</td>
                     <td>{item.product_name}{item.product_id === null && (item.sku ? <div className="small muted">removed from catalog</div> : <div className="small muted">extra line</div>)}</td>
@@ -192,9 +176,10 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
               })}</tbody>
             </table></div></LineSearch>
             {editable && <div className="product-actions" style={{ marginTop: 12 }}>
-              <button className="btn" type="submit">Save quantities and prices</button>
+              <button className="btn" type="submit" data-saves="">Save quantities and prices</button>
               {totals.proposals > 0 && <button className="btn secondary" type="submit" formAction={approveProposalAction}>Approve all suggestions ({totals.proposals}) — updates catalog prices</button>}
             </div>}
+            </UnsavedGuard>
           </form>
         )}
       </div>
