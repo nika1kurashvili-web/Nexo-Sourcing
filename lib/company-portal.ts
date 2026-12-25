@@ -88,11 +88,23 @@ export async function readCompanyOrders(token: string) {
 
 export async function readCompanyProposals(token: string) {
   const { db, link } = await companyScope(token);
-  const [name, result] = await Promise.all([
-    companyName(db, link.company_id),
-    db.from("sourcing_company_proposals").select("id,name,status,created_at")
-      .eq("company_id", link.company_id).order("created_at", { ascending: false }).limit(50)
-  ]);
+  const query = (columns: string) => db.from("sourcing_company_proposals").select(columns)
+    .eq("company_id", link.company_id).order("created_at", { ascending: false }).limit(50);
+  const [name, first] = await Promise.all([companyName(db, link.company_id), query("id,name,status,created_at,product_id")]);
+  // Until the proposal-product migration has been run, the suggestions still load (all of them).
+  const result: any = first.error ? await query("id,name,status,created_at") : first;
   if (result.error) throw new Error(INVALID_COMPANY_LINK);
-  return { companyName: name, proposals: (result.data ?? []) as { id: string; name: string; status: string; created_at: string }[] };
+  const rows = (result.data ?? []) as { id: string; name: string; status: string; created_at: string; product_id?: string | null }[];
+  // A suggestion leaves this list once the company can see its product under Products (same rule as readCompanyCatalog).
+  // One without a visible product stays, because the company would find it nowhere else.
+  const ids = rows.flatMap(row => row.status === "handled" && row.product_id ? [row.product_id] : []);
+  const visible = new Set<string>();
+  if (ids.length) {
+    const shown = await db.from("sourcing_company_products").select("product_id,sourcing_products!inner(status)")
+      .eq("company_id", link.company_id).eq("sourcing_products.status", "approved").in("product_id", ids);
+    for (const row of shown.data ?? []) visible.add(row.product_id as string);
+  }
+  const proposals = rows.filter(row => !(row.product_id && visible.has(row.product_id)))
+    .map(({ id, name, status, created_at }) => ({ id, name, status, created_at }));
+  return { companyName: name, proposals };
 }
