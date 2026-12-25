@@ -64,8 +64,50 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
   const allProductIds = orders.flatMap(order => (order.sourcing_company_order_items ?? []).map((item: any) => item.product_id as string | null));
   const [photoUrl, { costOf, costReason, rates }] = await Promise.all([photoUrlsFor(db, allProductIds), loadCosts(db, allProductIds)]);
   const newOrders = orders.filter(order => order.status === "new").length;
-  const newProposals = proposals.filter(proposal => proposal.status === "new").length;
+  // "Handled" only closes a suggestion (Approve is what creates the product), so handled ones move to a fold instead of disappearing.
+  const openProposals = proposals.filter(proposal => proposal.status !== "handled");
+  const handledProposals = proposals.filter(proposal => proposal.status === "handled");
+  const handledWithoutProduct = handledProposals.filter(proposal => !proposal.product_id).length;
+  const newProposals = openProposals.length;
   const paymentsToConfirm = orders.reduce((sum, order) => sum + (order.sourcing_company_payments ?? []).filter((payment: any) => payment.status === "pending").length, 0);
+
+  const proposalCard = (proposal: any) => {
+    const photos: any[] = proposal.sourcing_company_proposal_images ?? [];
+    return (
+      <div className="card" key={proposal.id}>
+        <div className="badges">
+          <span className="badge">{proposal.sourcing_companies?.name ?? "Company"}</span>
+          <span className={`badge ${proposal.status === "handled" ? "success" : "warning"}`}>{proposal.status === "handled" ? "Handled" : "New"}</span>
+          {proposal.status === "handled" && !proposal.product_id && <span className="badge warning">Not in Products</span>}
+          <span className="small muted">{when(proposal.created_at)}</span>
+        </div>
+        <div className="product-title" style={{ marginTop: 8 }}>{proposal.name}{proposal.quantity ? <span className="muted small"> · wants {Number(proposal.quantity).toLocaleString("en-GB")} pcs</span> : null}</div>
+        {proposal.description && <p className="product-text" style={{ whiteSpace: "pre-wrap" }}>{proposal.description}</p>}
+        {proposal.link && <p className="small"><a href={proposal.link} target="_blank" rel="noopener noreferrer nofollow">{proposal.link}</a></p>}
+        {photos.length > 0 && <div className="badges">{photos.map(photo => urlByPath.get(photo.object_path)
+          ? <a key={photo.id} href={urlByPath.get(photo.object_path)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" loading="lazy" src={urlByPath.get(photo.object_path)} alt={proposal.name} /></a> : null)}</div>}
+        {proposal.product_id ? (
+          <p className="small" style={{ marginTop: 10 }}>
+            <span className="badge success">✓ In Products</span>{" "}
+            <Link href={`/products?q=${encodeURIComponent(proposal.sourcing_products?.sku ?? "")}`}>{proposal.sourcing_products?.sku ?? "Open Products"}</Link>
+          </p>
+        ) : (
+          <form action={approveProposalAction.bind(null, proposal.id)} className="product-actions" style={{ marginTop: 10 }}>
+            <select name="supplier_id" defaultValue="" aria-label="Supplier">
+              <option value="">No supplier (choose later)</option>
+              {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+            </select>
+            <PendingButton className="btn sm" pendingText="Adding… (copying photos)">Approve → add to Products</PendingButton>
+          </form>
+        )}
+        <div className="product-actions" style={{ marginTop: 10 }}>
+          <form action={setProposalHandledById.bind(null, proposal.id, proposal.status !== "handled")}>
+            <button className="btn secondary sm" type="submit">{proposal.status === "handled" ? "Mark as new" : "Mark as handled"}</button>
+          </form>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -171,46 +213,13 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
         </div>
       )}
 
-      <h2>Product suggestions ({proposals.length})</h2>
-      {proposals.length === 0 ? <div className="card empty">No suggestions yet.</div> : (
-        <div className="stack">
-          {proposals.map(proposal => {
-            const photos: any[] = proposal.sourcing_company_proposal_images ?? [];
-            return (
-              <div className="card" key={proposal.id}>
-                <div className="badges">
-                  <span className="badge">{proposal.sourcing_companies?.name ?? "Company"}</span>
-                  <span className={`badge ${proposal.status === "handled" ? "success" : "warning"}`}>{proposal.status === "handled" ? "Handled" : "New"}</span>
-                  <span className="small muted">{when(proposal.created_at)}</span>
-                </div>
-                <div className="product-title" style={{ marginTop: 8 }}>{proposal.name}{proposal.quantity ? <span className="muted small"> · wants {Number(proposal.quantity).toLocaleString("en-GB")} pcs</span> : null}</div>
-                {proposal.description && <p className="product-text" style={{ whiteSpace: "pre-wrap" }}>{proposal.description}</p>}
-                {proposal.link && <p className="small"><a href={proposal.link} target="_blank" rel="noopener noreferrer nofollow">{proposal.link}</a></p>}
-                {photos.length > 0 && <div className="badges">{photos.map(photo => urlByPath.get(photo.object_path)
-                  ? <a key={photo.id} href={urlByPath.get(photo.object_path)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={urlByPath.get(photo.object_path)} alt={proposal.name} /></a> : null)}</div>}
-                {proposal.product_id ? (
-                  <p className="small" style={{ marginTop: 10 }}>
-                    <span className="badge success">✓ In Products</span>{" "}
-                    <Link href={`/products?q=${encodeURIComponent(proposal.sourcing_products?.sku ?? "")}`}>{proposal.sourcing_products?.sku ?? "Open Products"}</Link>
-                  </p>
-                ) : (
-                  <form action={approveProposalAction.bind(null, proposal.id)} className="product-actions" style={{ marginTop: 10 }}>
-                    <select name="supplier_id" defaultValue="" aria-label="Supplier">
-                      <option value="">No supplier (choose later)</option>
-                      {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-                    </select>
-                    <PendingButton className="btn sm" pendingText="Adding… (copying photos)">Approve → add to Products</PendingButton>
-                  </form>
-                )}
-                <div className="product-actions" style={{ marginTop: 10 }}>
-                  <form action={setProposalHandledById.bind(null, proposal.id, proposal.status !== "handled")}>
-                    <button className="btn secondary sm" type="submit">{proposal.status === "handled" ? "Mark as new" : "Mark as handled"}</button>
-                  </form>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      <h2>Product suggestions ({openProposals.length})</h2>
+      {openProposals.length === 0 ? <div className="card empty">No new suggestions.</div> : <div className="stack">{openProposals.map(proposalCard)}</div>}
+      {handledProposals.length > 0 && (
+        <details className="card" style={{ marginTop: 14 }}>
+          <summary>Handled suggestions ({handledProposals.length}){handledWithoutProduct > 0 && <span className="badge warning" style={{ marginLeft: 8 }}>{handledWithoutProduct} not in Products</span>}</summary>
+          <div className="stack">{handledProposals.map(proposalCard)}</div>
+        </details>
       )}
     </>
   );
