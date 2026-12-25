@@ -1,4 +1,4 @@
-import { CURRENCIES } from "@/lib/catalog-validation";
+import { CURRENCIES, MAX_SKU } from "@/lib/catalog-validation";
 
 // Shared product fields for the Nexo editor and the supplier request form.
 export function ProductFieldInputs({ values = {}, staff = false }: { values?: Record<string, any>; staff?: boolean }) {
@@ -9,6 +9,7 @@ export function ProductFieldInputs({ values = {}, staff = false }: { values?: Re
   return (
     <>
       <label>Product Name *<input name="name" required maxLength={200} defaultValue={v("name")} /></label>
+      {staff && <label>{values.id ? "Code *" : "Code (empty = automatic)"}<input name="sku" required={!!values.id} maxLength={MAX_SKU} defaultValue={v("sku")} autoComplete="off" /></label>}
       <label>Description<textarea name="description" maxLength={5000} defaultValue={v("description")} /></label>
       <label>Specifications<textarea name="specifications" maxLength={5000} defaultValue={v("specifications")} /></label>
       <div className="form-grid four">
