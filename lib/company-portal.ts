@@ -19,8 +19,7 @@ export async function companyScope(token: string) {
 }
 
 export type CatalogProduct = {
-  id: string; sku: string | null; name: string; description: string | null; specifications: string | null;
-  qtyInBox: number | null; price: number | null; currency: string; hasPhoto: boolean;
+  id: string; sku: string | null; name: string; price: number | null; currency: string; hasPhoto: boolean;
 };
 
 async function companyName(db: any, companyId: string) {
@@ -29,14 +28,14 @@ async function companyName(db: any, companyId: string) {
   return data.name as string;
 }
 
-// Deliberate projection: only name, code, description, specifications, box quantity, photo and
-// Nexo's sell price. The supplier, the supplier's price and every internal field are never selected.
+// Deliberate projection: only name, code, photo and Nexo's sell price. The description and specifications hold the
+// supplier's own notes (often in Chinese), so they are never selected, like the supplier, their price and internal fields.
 export async function readCompanyCatalog(token: string) {
   const { db, link } = await companyScope(token);
   const [name, result] = await Promise.all([
     companyName(db, link.company_id),
     fetchAll(() => db.from("sourcing_company_products")
-      .select("product_id,sell_price,currency,sourcing_products!inner(id,sku,name,description,specifications,qty_in_box,status,sourcing_product_images(id,approved,ready))")
+      .select("product_id,sell_price,currency,sourcing_products!inner(id,sku,name,status,sourcing_product_images(id,approved,ready))")
       .eq("company_id", link.company_id).eq("sourcing_products.status", "approved").order("product_id"))
   ]);
   if (result.error) throw new Error(INVALID_COMPANY_LINK);
@@ -45,8 +44,6 @@ export async function readCompanyCatalog(token: string) {
     const photos: any[] = product.sourcing_product_images ?? [];
     return {
       id: product.id as string, sku: product.sku as string | null, name: product.name as string,
-      description: product.description as string | null, specifications: product.specifications as string | null,
-      qtyInBox: product.qty_in_box === null || product.qty_in_box === undefined ? null : Number(product.qty_in_box),
       price: row.sell_price === null ? null : Number(row.sell_price), currency: row.currency as string,
       hasPhoto: photos.some(photo => photo.approved && photo.ready)
     };
