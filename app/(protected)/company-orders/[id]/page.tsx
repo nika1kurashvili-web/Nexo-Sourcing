@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/PendingButton";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSourcingAccess } from "@/lib/auth";
@@ -138,7 +139,7 @@ export default async function EditCompanyOrderPage({ params, searchParams }: { p
                   <td>{item.product_name}{item.product_id === null && <div className="small muted">removed from catalog</div>}</td>
                   <td><input type="number" name={`qty_${item.id}`} defaultValue={Number(item.quantity)} min="0.01" step="any" style={{ width: 84 }} /></td>
                   <td><input type="number" name={`price_${item.id}`} defaultValue={item.unit_price === null ? "" : Number(item.unit_price)} min="0" step="any" style={{ width: 96 }} /></td>
-                  <td><select name={`cur_${item.id}`} defaultValue={item.currency}>{["GEL", "USD", "EUR", "CNY"].map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></td>
+                  <td><select key={item.currency} name={`cur_${item.id}`} defaultValue={item.currency}>{["GEL", "USD", "EUR", "CNY"].map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></td>
                   <td className="num"><strong>{item.unit_price === null ? <span className="muted">no price</span> : `${item.currency} ${fmt(Number(item.quantity) * Number(item.unit_price))}`}</strong></td>
                   <td className="num">{(() => {
                     const result = lineProfit({ quantity: Number(item.quantity), unit_price: item.unit_price === null ? null : Number(item.unit_price), currency: item.currency }, item.product_id ? costOf.get(item.product_id) : null, rates);
@@ -215,7 +216,7 @@ export default async function EditCompanyOrderPage({ params, searchParams }: { p
           <label>Currency<select name="currency" defaultValue={currencyOptions[0]}>{currencyOptions.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></label>
           <label>Paid by<select name="method" defaultValue="transfer">{PAYMENT_METHODS.map(method => <option key={method.value} value={method.value}>{method.label}</option>)}</select></label>
           <label style={{ gridColumn: "1 / -1" }}>Note<input name="note" maxLength={1000} placeholder="e.g. transfer reference" /></label>
-          <div><button className="btn" type="submit">Record payment</button></div>
+          <div><PendingButton pendingText="Saving…" className="btn">Record payment</PendingButton></div>
         </form>
       </div>
 

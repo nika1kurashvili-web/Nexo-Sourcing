@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/PendingButton";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSourcingAccess } from "@/lib/auth";
@@ -75,7 +76,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <form action={updateOrderNameAction} className="rename-form">
               <input type="hidden" name="order_id" value={id} />
               <input name="order_no" defaultValue={order.order_no} maxLength={60} required aria-label="Order name" />
-              <button className="btn secondary sm" type="submit">Save name</button>
+              <PendingButton className="btn secondary sm" pendingText="Saving…">Save name</PendingButton>
             </form>
           </details>
           <div className="muted">{order.sourcing_suppliers?.name ?? "Supplier"} · {order.currency} · <Link href="/orders">All orders</Link></div>
@@ -115,7 +116,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
               <label>Completion date
                 <input type="date" name="completion_date" defaultValue={order.completion_date ?? ""} />
               </label>
-              <button className="btn secondary" type="submit">Save date</button>
+              <PendingButton className="btn secondary" pendingText="Saving…">Save date</PendingButton>
               {order.completion_date && <span className={`date-pill ${info?.tone ?? "ok"}`}>📅 {formatDate(order.completion_date)}{info ? ` · ${info.text}` : ""}</span>}
               {!order.completion_date && <span className="small muted">When will this order be finished? The supplier sees the date but cannot change it.</span>}
             </form>
@@ -226,7 +227,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <datalist id="extra-line-names"><option value="Shipping" /><option value="Delivery" /><option value="Packaging" /><option value="Fee" /></datalist>
             <label>Quantity<input type="number" name="quantity" min="0.01" step="any" defaultValue="1" required /></label>
             <label>Price ({order.currency})<input type="number" name="unit_price" min="0" step="any" placeholder="optional" /></label>
-            <div style={{ alignSelf: "end" }}><button className="btn" type="submit">Add line</button></div>
+            <div style={{ alignSelf: "end" }}><PendingButton className="btn" pendingText="Saving…">Add line</PendingButton></div>
           </form>
         </details>
       )}
@@ -260,7 +261,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <label>Date<input type="date" name="paid_on" defaultValue={today} required /></label>
             <label>Amount ({order.currency})<input type="number" name="amount" step="any" required placeholder="e.g. 500 or -200" /></label>
             <label>Note<input name="note" maxLength={1000} placeholder="e.g. bank transfer" /></label>
-            <div style={{ alignSelf: "end" }}><button className="btn" type="submit">Record payment</button></div>
+            <div style={{ alignSelf: "end" }}><PendingButton className="btn" pendingText="Saving…">Record payment</PendingButton></div>
             <div className="small muted" style={{ gridColumn: "1 / -1" }}>Overpaid? Record a negative amount (e.g. -200) to take that money out of this order's balance, and record the same amount as a normal payment on the order where you use it.</div>
           </form>
         )}
@@ -271,7 +272,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         <form action={updateOrderNoteAction} className="form-grid">
           <input type="hidden" name="order_id" value={id} />
           <textarea name="note" maxLength={5000} defaultValue={order.note ?? ""} />
-          <div><button className="btn secondary" type="submit">Save note</button></div>
+          <div><PendingButton className="btn secondary" pendingText="Saving…">Save note</PendingButton></div>
         </form>
         <p className="small muted" style={{ marginBottom: 0 }}>The note is internal; the supplier does not see it.</p>
       </div>

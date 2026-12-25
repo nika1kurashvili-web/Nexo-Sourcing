@@ -49,24 +49,20 @@ export async function revokeCompanyLinkAction(companyId: string, linkId: string)
   }
 }
 
-function fail(message: string): never {
-  redirect(`/products?company_error=${encodeURIComponent(message)}`);
-}
-
 // Saves which companies can see a product and the sell price for each of them (bound: productId first).
-export async function saveProductCompaniesAction(productId: string, formData: FormData) {
+export async function saveProductCompaniesAction(productId: string, formData: FormData): Promise<{ error?: string }> {
   await requireSourcingAccess();
-  if (!UUID_PATTERN.test(productId)) redirect("/products");
+  if (!UUID_PATTERN.test(productId)) return { error: "Product not found. Reload the page." };
   const db = adminDb();
   const { data: companies, error: companiesError } = await db.from("sourcing_companies").select("id");
-  if (companiesError) fail("Unable to load the companies.");
+  if (companiesError) return { error: "Unable to load the companies." };
   const rows: { product_id: string; company_id: string; sell_price: number | null; currency: string }[] = [];
   for (const company of companies ?? []) {
     if (!formData.get(`use_${company.id}`)) continue;
     const priceText = String(formData.get(`price_${company.id}`) ?? "").trim().replace(",", ".");
     let sellPrice: number | null = null;
     if (priceText !== "") {
-      if (!/^\d+(\.\d+)?$/.test(priceText) || Number(priceText) > 9999999) fail("Enter a valid sell price.");
+      if (!/^\d+(\.\d+)?$/.test(priceText) || Number(priceText) > 9999999) return { error: "Enter a valid sell price." };
       sellPrice = Number(priceText);
     }
     const currency = String(formData.get(`cur_${company.id}`) ?? "GEL");
@@ -74,13 +70,14 @@ export async function saveProductCompaniesAction(productId: string, formData: Fo
   }
   if (rows.length) {
     const { error } = await db.from("sourcing_company_products").upsert(rows, { onConflict: "product_id,company_id" });
-    if (error) fail("Unable to save the companies. Run supabase/migrations/20261017_company_portal.sql first.");
+    if (error) return { error: "Unable to save the companies. Run supabase/migrations/20261017_company_portal.sql first." };
   }
   let removal = db.from("sourcing_company_products").delete().eq("product_id", productId);
   if (rows.length) removal = removal.not("company_id", "in", `(${rows.map(row => row.company_id).join(",")})`);
   const { error: removeError } = await removal;
-  if (removeError) fail("Unable to save the companies.");
+  if (removeError) return { error: "Unable to save the companies." };
   revalidatePath("/products");
+  return {};
 }
 
 export async function setCompanyOrderStatusById(orderId: string, status: string) {

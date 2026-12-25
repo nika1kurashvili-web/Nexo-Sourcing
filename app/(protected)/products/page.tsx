@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import { redirect } from "next/navigation";
 import { requireSourcingAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -387,9 +388,9 @@ export default async function ProductsPage({ searchParams }: {
       )}
       {pageCount > 1 && (
         <div className="product-actions" style={{ justifyContent: "center", margin: "18px 0" }}>
-          {page > 1 && <Link className="btn secondary" href={pageHref(page - 1)}>← Previous</Link>}
+          {page > 1 && <Link className="btn secondary" href={pageHref(page - 1)}>← Previous<LinkPending /></Link>}
           <span className="small muted" style={{ alignSelf: "center" }}>Page {Math.min(page, pageCount)} of {pageCount}</span>
-          {page < pageCount && <Link className="btn secondary" href={pageHref(page + 1)}>Next →</Link>}
+          {page < pageCount && <Link className="btn secondary" href={pageHref(page + 1)}>Next →<LinkPending /></Link>}
         </div>
       )}
     </>
