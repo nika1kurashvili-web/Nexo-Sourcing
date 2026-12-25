@@ -1,5 +1,6 @@
 import "server-only";
 import { BUCKET } from "@/lib/supplier-portal";
+import { withThumbs } from "@/lib/photo-paths";
 import { MAX_IMAGE_BYTES, imageMime } from "@/lib/supplier-validation";
 
 // Removes Storage objects after the database already forgot them. Best effort:
@@ -7,7 +8,7 @@ import { MAX_IMAGE_BYTES, imageMime } from "@/lib/supplier-validation";
 export async function removeStoragePaths(db: any, paths: unknown) {
   const list = Array.isArray(paths) ? paths.filter((path): path is string => typeof path === "string" && path.length > 0) : [];
   if (!list.length) return;
-  try { await db.storage.from(BUCKET).remove(list); } catch { /* ignore */ }
+  try { await db.storage.from(BUCKET).remove(withThumbs(list)); } catch { /* ignore */ }
 }
 
 // Checks the real bytes of an uploaded file, not just the browser-provided MIME type.

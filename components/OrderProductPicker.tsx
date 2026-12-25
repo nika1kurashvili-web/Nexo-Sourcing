@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 type Row = { id: string; sku: string; name: string; price: number | null; currency: string; photo?: string | null };
 
 // Searchable list of the supplier's approved products with a tick box and a quantity each.
-// Plain text only (no photos) so even a 300-product catalog stays light.
+// Photos are small copies loaded only when a row scrolls into view, so a long catalog stays light.
 export function OrderProductPicker({ products, inOrder, orderId, orderCurrency, action }: {
   products: Row[]; inOrder: string[]; orderId: string; orderCurrency: string;
   action: (formData: FormData) => void | Promise<void>;
@@ -31,7 +31,7 @@ export function OrderProductPicker({ products, inOrder, orderId, orderCurrency, 
                 <tr key={product.id}>
                   <td><input type="checkbox" name="product" value={product.id} aria-label={`Add ${product.name}`} /></td>
                   <td className="thumb-cell">{product.photo
-                    ? <a href={product.photo} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={product.photo} alt={product.name} loading="lazy" /></a>
+                    ? <a href={product.photo} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={`${product.photo}?size=thumb`} alt={product.name} loading="lazy" /></a>
                     : <div className="order-thumb empty">—</div>}</td>
                   <td className="code-cell">{product.sku}</td>
                   <td>{product.name}</td>

@@ -128,7 +128,7 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
                   <tbody>{items.map(item => (
                     <tr key={item.id}>
                       <td className="thumb-cell">{item.product_id && photoUrl.get(item.product_id)
-                        ? <a href={photoUrl.get(item.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={photoUrl.get(item.product_id)} alt={item.product_name} loading="lazy" /></a>
+                        ? <a href={photoUrl.get(item.product_id)} target="_blank" rel="noopener noreferrer"><img className="order-thumb" src={`${photoUrl.get(item.product_id)}?size=thumb`} alt={item.product_name} loading="lazy" /></a>
                         : <div className="order-thumb empty">—</div>}</td>
                       <td className="code-cell">{item.sku ?? "—"}</td><td>{item.product_name}</td>
                       <td>{Number(item.quantity).toLocaleString("en-GB")}</td>

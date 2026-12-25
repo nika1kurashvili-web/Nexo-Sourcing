@@ -1,7 +1,7 @@
-import { BUCKET, companyScope } from "@/lib/company-portal";
+import { companyScope } from "@/lib/company-portal";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
-import { IMAGE_TYPES } from "@/lib/supplier-validation";
-import { PRIVATE_HEADERS, supplierDenied } from "@/lib/supplier-http";
+import { photoResponse } from "@/lib/product-photo";
+import { supplierDenied } from "@/lib/supplier-http";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +16,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
     if (!assigned) return supplierDenied();
     const { data: image } = await db.from("sourcing_product_images").select("object_path,mime_type")
       .eq("product_id", productId).eq("ready", true).eq("approved", true).order("created_at").limit(1).maybeSingle();
-    if (!image || !(IMAGE_TYPES as readonly string[]).includes(image.mime_type)) return supplierDenied();
-    const { data: file, error } = await db.storage.from(BUCKET).download(image.object_path);
-    if (error || !file) return supplierDenied();
-    return new Response(await file.arrayBuffer(), {
-      headers: { ...PRIVATE_HEADERS, "Cache-Control": "private, max-age=300", "Content-Type": image.mime_type, "Content-Disposition": "inline" }
-    });
+    if (!image) return supplierDenied();
+    // The address belongs to the product, not to one photo, so it is only kept for an hour.
+    return (await photoResponse(db, image, { thumb: true, maxAge: 3600 })) ?? supplierDenied();
   } catch {
     return supplierDenied();
   }

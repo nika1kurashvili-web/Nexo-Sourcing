@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAll, fetchAllIn } from "@/lib/db-rows";
 import { BUCKET, hashToken } from "@/lib/supplier-portal";
 import { TOKEN_PATTERN } from "@/lib/supplier-validation";
 
@@ -34,9 +35,9 @@ export async function readCompanyCatalog(token: string) {
   const { db, link } = await companyScope(token);
   const [name, result] = await Promise.all([
     companyName(db, link.company_id),
-    db.from("sourcing_company_products")
+    fetchAll(() => db.from("sourcing_company_products")
       .select("product_id,sell_price,currency,sourcing_products!inner(id,sku,name,description,specifications,qty_in_box,status,sourcing_product_images(id,approved,ready))")
-      .eq("company_id", link.company_id).eq("sourcing_products.status", "approved").range(0, 999)
+      .eq("company_id", link.company_id).eq("sourcing_products.status", "approved").order("product_id"))
   ]);
   if (result.error) throw new Error(INVALID_COMPANY_LINK);
   const products: CatalogProduct[] = ((result.data ?? []) as any[]).map(row => {
@@ -75,8 +76,8 @@ export async function readCompanyOrders(token: string) {
   const withPhoto = new Set<string>();
   if (ids.length) {
     const [assigned, photos] = await Promise.all([
-      db.from("sourcing_company_products").select("product_id").eq("company_id", link.company_id).in("product_id", ids),
-      db.from("sourcing_product_images").select("product_id").eq("ready", true).eq("approved", true).in("product_id", ids)
+      fetchAllIn(ids, chunk => db.from("sourcing_company_products").select("product_id").eq("company_id", link.company_id).in("product_id", chunk).order("product_id")),
+      fetchAllIn(ids, chunk => db.from("sourcing_product_images").select("product_id").eq("ready", true).eq("approved", true).in("product_id", chunk).order("id"))
     ]);
     const allowed = new Set<string>((assigned.data ?? []).map((row: any) => row.product_id as string));
     for (const row of photos.data ?? []) if (allowed.has(row.product_id)) withPhoto.add(row.product_id as string);

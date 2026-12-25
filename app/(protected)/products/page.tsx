@@ -2,10 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireSourcingAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { BUCKET } from "@/lib/supplier-portal";
+import { fetchAllIn } from "@/lib/db-rows";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 import { decryptShareToken, catalogLinkUrl } from "@/lib/share-link-crypto";
-import { decideSubmissionAction, deleteProductAction, deleteProductImageAction, moveProductSupplierAction } from "@/app/product-actions";
+import { decideSubmissionAction, deleteProductAction, deleteProductImageAction } from "@/app/product-actions";
 import { ProductEditor } from "@/components/ProductEditor";
 import { ProductEditModal } from "@/components/ProductEditModal";
 import { CatalogLinkControls } from "@/components/CatalogLinkControls";
@@ -14,7 +14,7 @@ import { saveCostSettingsAction } from "@/app/cost-actions";
 import { COST_DEFAULTS, COST_FIELDS, SHIPPING_METHODS, computeCost, settingKey, type CostSettings } from "@/lib/landed-cost";
 import { ProductExcel } from "@/components/ProductExcel";
 import { BulkPhotoUpload } from "@/components/BulkPhotoUpload";
-import { ProductCompanies } from "@/components/ProductCompanies";
+import { ProductCompaniesFold, ProductSupplierFold } from "@/components/LazyDetails";
 
 const PAGE_SIZE = 48;
 
@@ -72,14 +72,14 @@ function Photos({ images, urls, removable }: { images: any[]; urls: Record<strin
   const first = images.find(image => urls[image.id]);
   return (
     <div className="stack" style={{ gap: 8 }}>
-      {first ? <a href={urls[first.id]} target="_blank" rel="noopener noreferrer"><img className="product-photo" src={urls[first.id]} alt="Product photo" loading="lazy" /></a>
+      {first ? <a href={urls[first.id]} target="_blank" rel="noopener noreferrer"><img className="product-photo" src={`${urls[first.id]}?size=thumb`} alt="Product photo" loading="lazy" /></a>
         : <div className="product-photo-empty">No photo</div>}
       {images.length > 0 && (
         <div className="product-thumbs">
           {images.filter(image => urls[image.id]).map(image => (
             <div className="product-thumb" key={image.id}>
               <a href={urls[image.id]} target="_blank" rel="noopener noreferrer" title={image.approved ? "Photo" : "Photo waiting for approval"}>
-                <img src={urls[image.id]} alt="Product thumbnail" loading="lazy" style={image.approved ? undefined : { outline: "2px solid #efd9a7" }} />
+                <img src={`${urls[image.id]}?size=thumb`} alt="Product thumbnail" loading="lazy" style={image.approved ? undefined : { outline: "2px solid #efd9a7" }} />
               </a>
               {removable && (
                 <form action={deleteProductImageAction}>
@@ -176,7 +176,7 @@ export default async function ProductsPage({ searchParams }: {
   const ids = Array.from(new Set<string>([...allProducts, ...pendingProducts, ...changes.map(change => change.sourcing_products)].map(product => product.id as string)));
   // Photos and company marks for these products, fetched together.
   const [imageResult, assignedResult] = await Promise.all([
-    ids.length ? db.from("sourcing_product_images").select("id,product_id,object_path,approved").eq("ready", true).in("product_id", ids).order("created_at") : Promise.resolve({ data: [] }),
+    ids.length ? fetchAllIn(ids, chunk => db.from("sourcing_product_images").select("id,product_id,approved").eq("ready", true).in("product_id", chunk).order("created_at").order("id")) : Promise.resolve({ data: [] }),
     allProducts.length ? db.from("sourcing_company_products").select("product_id,company_id,sell_price,currency").in("product_id", allProducts.map(product => product.id)) : Promise.resolve({ data: [], error: null })
   ]);
   const images: any[] = imageResult.data ?? [];
@@ -190,10 +190,7 @@ export default async function ProductsPage({ searchParams }: {
   const costTableMissing = !!settingsResult.error;
 
   const urls: Record<string, string> = {};
-  if (images.length) {
-    const { data: signed } = await db.storage.from(BUCKET).createSignedUrls(images.map(image => image.object_path), 3600);
-    images.forEach((image, index) => { if (signed?.[index]?.signedUrl) urls[image.id] = signed[index].signedUrl; });
-  }
+  for (const image of images) urls[image.id] = `/api/photos/${image.id}`;
   const imagesOf = (productId: string) => images.filter(image => image.product_id === productId);
 
   const linkBySupplier = new Map<string, { id: string; url: string | null }>();
@@ -374,21 +371,10 @@ export default async function ProductsPage({ searchParams }: {
                 {product.internal_note && <p className="product-text"><strong>Internal:</strong> {product.internal_note}</p>}
                 <div className="product-actions">
                   {companyPortalReady && product.status === "approved" && (
-                    <details style={{ width: "100%" }}>
-                      <summary className="btn secondary" style={{ display: "inline-flex" }}>Companies &amp; sell price ({(assignedByProduct.get(product.id) ?? []).length})</summary>
-                      <div style={{ marginTop: 12 }}><ProductCompanies productId={product.id} companies={companyList} assigned={assignedByProduct.get(product.id) ?? []} /></div>
-                    </details>
+                    <ProductCompaniesFold productId={product.id} companies={companyList} assigned={assignedByProduct.get(product.id) ?? []} />
                   )}
                   <ProductEditModal product={product} photoCount={productImages.length} />
-                  <details style={{ width: "100%" }}>
-                    <summary className="btn secondary" style={{ display: "inline-flex" }}>Supplier</summary>
-                    <form action={moveProductSupplierAction.bind(null, product.id)} className="product-actions" style={{ marginTop: 12 }}>
-                      <select name="supplier_id" defaultValue={product.supplier_id}>
-                        {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-                      </select>
-                      <button className="btn sm" type="submit">Change supplier</button>
-                    </form>
-                  </details>
+                  <ProductSupplierFold productId={product.id} supplierId={product.supplier_id} suppliers={suppliers} />
                   <form action={deleteProductAction}>
                     <input type="hidden" name="id" value={product.id} />
                     <ConfirmButton message="Delete this product and its photos permanently?" className="btn danger">Delete</ConfirmButton>

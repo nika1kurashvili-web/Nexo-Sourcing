@@ -113,6 +113,7 @@ function ProductCard({ token, product }: { token: string; product: Product }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [editing, setEditing] = useState(false);
   const base = `/api/supplier-catalog/${token}/images`;
   const photo = product.images[0];
   const box = [product.box_length_cm, product.box_width_cm, product.box_height_cm];
@@ -131,13 +132,13 @@ function ProductCard({ token, product }: { token: string; product: Product }) {
   return (
     <div className="product-card">
       <div className="stack" style={{ gap: 8 }}>
-        {photo ? <a href={`${base}/${photo.id}`} target="_blank" rel="noopener noreferrer"><img className="product-photo" src={`${base}/${photo.id}`} referrerPolicy="no-referrer" alt="Product photo" loading="lazy" /></a>
+        {photo ? <a href={`${base}/${photo.id}`} target="_blank" rel="noopener noreferrer"><img className="product-photo" src={`${base}/${photo.id}?size=thumb`} referrerPolicy="no-referrer" alt="Product photo" loading="lazy" /></a>
           : <div className="product-photo-empty">No photo</div>}
         {product.images.length > 1 && (
           <div className="product-thumbs">
             {product.images.map(image => (
               <a key={image.id} className="product-thumb" href={`${base}/${image.id}`} target="_blank" rel="noopener noreferrer">
-                <img src={`${base}/${image.id}`} referrerPolicy="no-referrer" alt="Product thumbnail" loading="lazy" style={image.approved ? undefined : { outline: "2px solid #efd9a7" }} />
+                <img src={`${base}/${image.id}?size=thumb`} referrerPolicy="no-referrer" alt="Product thumbnail" loading="lazy" style={image.approved ? undefined : { outline: "2px solid #efd9a7" }} />
               </a>
             ))}
           </div>
@@ -161,12 +162,13 @@ function ProductCard({ token, product }: { token: string; product: Product }) {
       {product.specifications && <p className="product-text muted">{product.specifications}</p>}
       {pending && <div className="notice" style={{ margin: 0 }}>Your {pending.kind === "delete" ? "deletion" : "edit"} request is waiting for Nexo&apos;s confirmation. The values above stay unchanged until then.</div>}
       <div className="product-actions">
-        <details style={{ width: "100%" }}>
+        <details style={{ width: "100%" }} onToggle={event => { if (event.currentTarget.open) setEditing(true); }}>
           <summary className="btn secondary" style={{ display: "inline-flex" }}>{pending?.kind === "edit" ? "Change my request" : "Request edit"}</summary>
-          <div style={{ marginTop: 12 }}>
+          {/* Built on first opening: a form for every product made long catalogs heavy. */}
+          {editing && <div style={{ marginTop: 12 }}>
             <SupplierForm token={token} mode="edit" product={product}
               initial={pending?.kind === "edit" && pending.payload ? pending.payload : product} />
-          </div>
+          </div>}
         </details>
         {pending && <button className="btn secondary" disabled={busy} onClick={() => void act("cancel_change", "", "Request cancelled.")}>Cancel request</button>}
         {pending?.kind !== "delete" && (

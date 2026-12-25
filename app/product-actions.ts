@@ -10,6 +10,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/supplier-validation";
 import { catalogLinkUrl, encryptShareToken } from "@/lib/share-link-crypto";
 import { removeStoragePaths, signedUploadToken, verifyUploadedImage } from "@/lib/catalog-images";
 import { skuCandidates } from "@/lib/photo-match";
+import { fetchAll } from "@/lib/db-rows";
 
 // Every action first runs requireSourcingAccess() (staff only). The catalog tables are
 // closed to browser clients, so all reads and writes use the server-only service client.
@@ -22,6 +23,11 @@ function adminDb(): any {
 
 function message(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+// Shows the reason on the Products page instead of doing nothing.
+function productsFail(text: string): never {
+  redirect("/products?company_error=" + encodeURIComponent(text));
 }
 
 export async function saveProductAction(input: { id?: string; supplierId?: string; fields: Record<string, unknown> }) {
@@ -80,7 +86,8 @@ export async function deleteProductAction(formData: FormData) {
   const db = adminDb();
   const { data: images } = await db.from("sourcing_product_images").select("object_path").eq("product_id", id);
   const { error } = await db.from("sourcing_products").delete().eq("id", id);
-  if (!error) await removeStoragePaths(db, (images ?? []).map((image: any) => image.object_path));
+  if (error) productsFail("Unable to delete the product. Please try again.");
+  await removeStoragePaths(db, (images ?? []).map((image: any) => image.object_path));
   revalidatePath("/products");
 }
 
@@ -89,7 +96,8 @@ export async function deleteProductImageAction(formData: FormData) {
   const imageId = String(formData.get("imageId") ?? "");
   if (!UUID_PATTERN.test(imageId)) return;
   const db = adminDb();
-  const { data } = await db.from("sourcing_product_images").delete().eq("id", imageId).select("object_path").maybeSingle();
+  const { data, error } = await db.from("sourcing_product_images").delete().eq("id", imageId).select("object_path").maybeSingle();
+  if (error) productsFail("Unable to remove the photo. Please try again.");
   if (data) await removeStoragePaths(db, [data.object_path]);
   revalidatePath("/products");
 }
@@ -153,8 +161,12 @@ export async function decideSubmissionAction(formData: FormData) {
   if (!["product", "change"].includes(kind) || !["approve", "reject"].includes(decision) || !UUID_PATTERN.test(id)) return;
   const db = adminDb();
   const { data, error } = await db.rpc("sourcing_catalog_decide", { p_kind: kind, p_id: id, p_decision: decision, p_user: user.id });
-  if (!error) await removeStoragePaths(db, data?.removed_paths);
   revalidatePath("/products");
+  if (error) {
+    console.error("Supplier submission decision failed", error);
+    productsFail(/sourcing_products_supplier_sku/.test(error.message ?? "") ? "This supplier already has a product with that code." : "Unable to save your decision. Reload the page and try again.");
+  }
+  await removeStoragePaths(db, data?.removed_paths);
 }
 
 export async function createCatalogLinkAction(supplierId: string) {
@@ -203,7 +215,7 @@ export async function prepareBulkImagesAction(supplierId: string, files: BulkFil
   try {
     if (!UUID_PATTERN.test(supplierId) || !Array.isArray(files) || files.length === 0 || files.length > 20) return { error: "Invalid request." };
     const db = adminDb();
-    const { data: products, error } = await db.from("sourcing_products").select("id,sku").eq("supplier_id", supplierId).limit(20000);
+    const { data: products, error } = await fetchAll(() => db.from("sourcing_products").select("id,sku").eq("supplier_id", supplierId).order("id"));
     if (error) return { error: "Unable to read the products. Run the latest SQL migration first." };
     const bySku = new Map<string, string>((products ?? []).map((row: any) => [String(row.sku).toLowerCase(), row.id]));
 

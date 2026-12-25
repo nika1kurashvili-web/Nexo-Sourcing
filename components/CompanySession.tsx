@@ -10,21 +10,28 @@ export function CompanySession({ token, children }: { token: string; children: R
   useEffect(() => {
     let disposed = false;
     let checking = false;
+    let refreshed = Date.now();
     async function check() {
-      if (checking) return;
+      // A tab in the background asks for nothing; it checks again as soon as it is opened.
+      if (checking || document.visibilityState === "hidden") return;
       checking = true;
       try {
         const result = await fetch(`/api/company/${token}`, { cache: "no-store", referrerPolicy: "no-referrer" });
         if (!disposed) {
           if (result.status === 404) setUnavailable(true);
-          else if (result.ok) { setUnavailable(false); router.refresh(); }
+          else if (result.ok) {
+            setUnavailable(false);
+            // The link is checked often (tiny request), the whole page is loaded again at most every 2 minutes.
+            if (Date.now() - refreshed >= 120_000) { refreshed = Date.now(); router.refresh(); }
+          }
         }
       } catch { /* offline: keep the page */ }
       finally { checking = false; }
     }
     const interval = setInterval(() => void check(), 60000);
     window.addEventListener("focus", check);
-    return () => { disposed = true; clearInterval(interval); window.removeEventListener("focus", check); };
+    document.addEventListener("visibilitychange", check);
+    return () => { disposed = true; clearInterval(interval); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
   }, [token, router]);
   if (unavailable) return <p className="card">This link is invalid or no longer active.</p>;
   return <>{children}</>;

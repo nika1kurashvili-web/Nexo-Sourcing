@@ -1,5 +1,6 @@
 import { requireSourcingAccess } from "@/lib/auth";
 import { adminDb } from "@/lib/admin-db";
+import { fetchAll } from "@/lib/db-rows";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 import { SHEET_COLUMNS, companyHeader, exportRows } from "@/lib/product-import";
 import { writeXlsx } from "@/lib/xlsx-lite";
@@ -30,7 +31,8 @@ export async function GET(request: Request) {
   const companies: { id: string; name: string }[] = companiesResult.error ? [] : (companiesResult.data ?? []);
   const assigned = new Map<string, { sell_price: number | string | null; currency: string }>();
   if (!template && companies.length) {
-    const assignedResult = await db.from("sourcing_company_products").select("product_id,company_id,sell_price,currency").range(0, 19999);
+    const assignedResult = await fetchAll(() => db.from("sourcing_company_products").select("product_id,company_id,sell_price,currency").order("product_id").order("company_id"));
+    if (assignedResult.error) return new Response("Unable to export the company prices. Please try again.", { status: 500 });
     for (const row of assignedResult.data ?? []) assigned.set(`${row.product_id}|${row.company_id}`, { sell_price: row.sell_price, currency: row.currency });
   }
 
@@ -40,9 +42,11 @@ export async function GET(request: Request) {
     rows = [[...SHEET_COLUMNS.map(column => column.label), ...companyHeader(companies)]];
     filename = "products-template";
   } else {
-    let query = db.from("sourcing_products").select("*").order("name").limit(5000);
+    const query = fetchAll(() => {
+      const all = db.from("sourcing_products").select("*").order("name").order("id");
+      return supplier && UUID_PATTERN.test(supplier) ? all.eq("supplier_id", supplier) : all;
+    });
     let suppliers: Map<string, string> | undefined;
-    if (supplier && UUID_PATTERN.test(supplier)) query = query.eq("supplier_id", supplier);
     const [{ data: products, error }, { data: supplierRows }] = await Promise.all([query, db.from("sourcing_suppliers").select("id,name")]);
     if (error) return new Response("Unable to export. Run the latest SQL migration first.", { status: 500 });
     suppliers = new Map((supplierRows ?? []).map((row: any) => [row.id, row.name]));
