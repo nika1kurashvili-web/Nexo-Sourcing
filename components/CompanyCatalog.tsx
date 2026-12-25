@@ -68,9 +68,7 @@ export function CompanyCatalog({ token, products }: { token: string; products: C
                 : <div className="company-photo empty">No photo</div>}
               {product.sku && <div className="small muted">{product.sku}</div>}
               <div className="product-title">{product.name}</div>
-              <div><strong>{product.price === null ? "Price on request" : `${product.currency} ${fmt(product.price)}`}</strong>{product.qtyInBox ? <span className="small muted"> · {product.qtyInBox} per box</span> : null}</div>
-              {product.description && <p className="product-text">{product.description}</p>}
-              {product.specifications && <p className="product-text muted">{product.specifications}</p>}
+              <div><strong>{product.price === null ? "Price on request" : `${product.currency} ${fmt(product.price)}`}</strong></div>
               <label className="small">Quantity
                 <input inputMode="decimal" value={qty[product.id] ?? ""} placeholder="0" aria-invalid={(qty[product.id] ?? "").trim() !== "" && parseQuantityText(qty[product.id]) === null}
                   onChange={event => setQty(current => ({ ...current, [product.id]: event.target.value }))} />
