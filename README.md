@@ -8,6 +8,10 @@ Deployment, required SQL/environment setup, link controls, security boundaries, 
 
 Companies sign in at `/login` with a username and password that staff create on the Companies page. Run `supabase/migrations/20261022_company_accounts.sql` first (adds three tables, changes nothing existing). Company logins are separate from Supabase Auth, which is shared with the orders and POS apps. An old `/company/<token>` link keeps working until that company signs in for the first time.
 
+## Money sheet updates
+
+Run `supabase/migrations/20261023_debt_sync.sql` in the Supabase SQL Editor (it needs the `pg_net` and `pg_cron` extensions, which it turns on). Then paste the address and token of the scheduled Claude task under **Company orders → Money sheet updates**. The database checks once a minute and sends the accepted company orders and their confirmed payments when they change. An empty address turns it off. Verification: `npm run test:debt-sync`.
+
 ## Request dates and deadlines
 
 Run `supabase/migrations/20260930_request_deadlines.sql` in Supabase SQL Editor to add the optional request-level `deadline_at` column and its index. This additive migration can safely be rerun and reuses the existing `created_at` column without changing existing request data or RLS. No new environment variables are needed.

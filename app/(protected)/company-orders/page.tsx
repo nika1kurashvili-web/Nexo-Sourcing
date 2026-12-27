@@ -6,7 +6,7 @@ import { loadCosts, photoUrlsFor } from "@/lib/company-order-data";
 import { balanceTone } from "@/lib/orders";
 import Link from "next/link";
 import { PendingButton } from "@/components/PendingButton";
-import { approveProposalAction, createCompanyOrderAction, setCompanyOrderStatusById, setProposalHandledById } from "@/app/company-actions";
+import { approveProposalAction, createCompanyOrderAction, saveDebtSyncAction, setCompanyOrderStatusById, setProposalHandledById } from "@/app/company-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +28,15 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
   const loadProposals = (withProduct: boolean) => db.from("sourcing_company_proposals")
     .select(`id,name,description,link,quantity,status,created_at,${withProduct ? "product_id,sourcing_products(sku)," : ""}sourcing_companies(name),sourcing_company_proposal_images(id,object_path)`)
     .order("created_at", { ascending: false }).limit(200);
-  const [companiesResult, firstOrdersResult, firstProposalsResult, suppliersResult] = await Promise.all([
+  const [companiesResult, firstOrdersResult, firstProposalsResult, suppliersResult, syncResult] = await Promise.all([
     db.from("sourcing_companies").select("id,name").order("name"),
     loadOrders(true, true),
     loadProposals(true),
-    db.from("sourcing_suppliers").select("id,name").order("name")
+    db.from("sourcing_suppliers").select("id,name").order("name"),
+    db.from("sourcing_debt_sync").select("fire_url,fire_token,last_ok_at,last_error").maybeSingle()
   ]);
+  // Missing until the debt-sync migration has been run. The token itself is never sent to the browser.
+  const sync: any = syncResult.data;
   // Until the proposal-product migration has been run, the suggestions still load (just without the product link).
   const proposalsResult: any = firstProposalsResult.error ? await loadProposals(false) : firstProposalsResult;
   const suppliers: any[] = suppliersResult.data ?? [];
@@ -219,6 +222,20 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
         <details className="card" style={{ marginTop: 14 }}>
           <summary>Handled suggestions ({handledProposals.length}){handledWithoutProduct > 0 && <span className="badge warning" style={{ marginLeft: 8 }}>{handledWithoutProduct} not in Products</span>}</summary>
           <div className="stack">{handledProposals.map(proposalCard)}</div>
+        </details>
+      )}
+
+      {sync && (
+        <details className="card" style={{ marginTop: 14 }}>
+          <summary>Money sheet updates {sync.last_error ? <span className="badge danger">Problem</span> : sync.fire_url && sync.fire_token ? <span className="badge success">On</span> : <span className="badge">Off</span>}</summary>
+          <p className="small muted">Accepted orders and confirmed payments are sent to Claude a minute or two after a change, to update the debt in the money sheet.</p>
+          {sync.last_ok_at && <p className="small">Last sent: {when(sync.last_ok_at)}</p>}
+          {sync.last_error && <p className="small">Last try failed: {sync.last_error}. It will be tried again by itself.</p>}
+          <form action={saveDebtSyncAction} className="stack">
+            <label>Address<input name="fire_url" defaultValue={sync.fire_url ?? ""} autoComplete="off" placeholder="https://api.anthropic.com/v1/claude_code/routines/…/fire" /></label>
+            <label>Token<input name="fire_token" type="password" autoComplete="new-password" placeholder={sync.fire_token ? "Saved (leave empty to keep it)" : ""} /></label>
+            <div><PendingButton className="btn sm" pendingText="Saving…">Save</PendingButton></div>
+          </form>
         </details>
       )}
     </>

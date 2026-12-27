@@ -7,6 +7,7 @@ import { requireSourcingAccess } from "@/lib/auth";
 import { adminDb } from "@/lib/admin-db";
 import { UUID_PATTERN } from "@/lib/catalog-validation";
 import { parsePayment } from "@/lib/company-orders";
+import { parseDebtSync } from "@/lib/debt-sync";
 import { BUCKET } from "@/lib/supplier-portal";
 
 // Every action runs requireSourcingAccess() first (staff only) and uses the server-only service client.
@@ -330,4 +331,19 @@ export async function deleteCompanyPaymentById(orderId: string, paymentId: strin
   const { error } = await db.from("sourcing_company_payments").delete().eq("id", paymentId).eq("order_id", orderId);
   if (error) orderBack(orderId, "Unable to delete the payment.");
   done(orderId);
+}
+
+// ---- Money sheet -------------------------------------------------------------------------------
+
+// Saves where the database reports a changed debt. Saving also makes it try again at once after a failure.
+export async function saveDebtSyncAction(formData: FormData) {
+  await requireSourcingAccess();
+  let settings;
+  try { settings = parseDebtSync(formData.get("fire_url"), formData.get("fire_token")); }
+  catch (error) { redirect("/company-orders?error=" + encodeURIComponent(error instanceof Error ? error.message : "Unable to save.")); }
+  const { error } = await adminDb().from("sourcing_debt_sync")
+    .update({ ...settings, request_id: null, failures: 0, next_try_at: null, last_error: null }).eq("id", true);
+  if (error) redirect("/company-orders?error=" + encodeURIComponent("Unable to save. Run supabase/migrations/20261023_debt_sync.sql first."));
+  revalidatePath("/company-orders");
+  redirect("/company-orders?ok=" + encodeURIComponent(settings.fire_url ? "Money sheet updates saved." : "Money sheet updates turned off."));
 }
