@@ -76,6 +76,16 @@ export function parsePayment(input: { paidOn?: unknown; amount?: unknown; curren
 }
 
 // Per currency: what the order costs, what was paid (confirmed only), what still waits for Nexo's confirmation, and the balance.
+// Payments in the order they were made, oldest first.
+export function sortPayments<T extends { paid_on: string; created_at: string }>(payments: T[] | null | undefined): T[] {
+  return [...(payments ?? [])].sort((a, b) => String(a.paid_on).localeCompare(String(b.paid_on)) || String(a.created_at).localeCompare(String(b.created_at)));
+}
+
+// What a company may see of its payments: a note typed by Nexo stays with Nexo.
+export function hideStaffNotes<T extends { note: string | null; entered_by: string }>(payments: T[] | null | undefined): T[] {
+  return (payments ?? []).map(payment => payment.entered_by === "company" ? payment : { ...payment, note: null });
+}
+
 export function paymentSummary(
   lines: { quantity: number; unit_price: number | null; currency: string }[],
   payments: { amount: number | string; currency: string; status: string }[]

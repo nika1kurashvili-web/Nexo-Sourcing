@@ -1,5 +1,5 @@
 import { companyPageError, readCompanyOrders } from "@/lib/company-portal";
-import { lineTotals, paymentSummary } from "@/lib/company-orders";
+import { lineTotals, paymentSummary, sortPayments } from "@/lib/company-orders";
 import { balanceTone } from "@/lib/orders";
 import { CompanyPayments } from "@/components/CompanyPayments";
 import { CompanySession } from "@/components/CompanySession";
@@ -29,7 +29,7 @@ export default async function CompanyOrdersPage({ params }: { params: Promise<{ 
             const totals = lineTotals(items.map(item => ({ quantity: Number(item.quantity), unit_price: item.unit_price === null ? null : Number(item.unit_price), currency: item.currency })));
             const status = STATUS[order.status] ?? STATUS.new;
             const readyCount = items.filter(item => item.prepared_at).length;
-            const payments: any[] = [...(order.sourcing_company_payments ?? [])].sort((a, b) => String(a.paid_on).localeCompare(String(b.paid_on)) || String(a.created_at).localeCompare(String(b.created_at)));
+            const payments: any[] = sortPayments(order.sourcing_company_payments);
             const summary = paymentSummary(items.map(item => ({ quantity: Number(item.quantity), unit_price: item.unit_price === null ? null : Number(item.unit_price), currency: item.currency })), payments);
             return (
               <details className="card order-fold" key={order.id}>
@@ -40,12 +40,26 @@ export default async function CompanyOrdersPage({ params }: { params: Promise<{ 
                     <strong>{totals.byCurrency.map(item => `${item.currency} ${fmt(item.total)}`).join(" + ") || "—"}</strong>
                     <span className={`badge ${status.badge}`}>{status.label}</span>
                     {items.length > 0 && <span className={`badge ${readyCount === items.length ? "success" : ""}`}>{readyCount === items.length ? "✓ All ready" : `${readyCount} of ${items.length} ready`}</span>}
+                    {summary.filter(row => row.paid > 0).map(row => <span key={`paid-${row.currency}`} className="badge success">Paid {row.currency} {fmt(row.paid)}</span>)}
                     {summary.map(row => {
                       const tone = balanceTone(row);
                       return <span key={row.currency} className={`balance-pill ${tone}`}>{tone === "paid" ? `✓ ${row.currency} paid` : tone === "over" ? `▲ ${row.currency} ${fmt(Math.abs(row.balance))} over` : `${row.currency} ${fmt(row.balance)} to pay`}</span>;
                     })}
                   </span>
                 </summary>
+                <div className="order-fold-payments">
+                  {summary.length > 0 && (
+                    <div className="table-wrap"><table>
+                      <thead><tr><th>Currency</th><th>Order total</th><th>Paid (confirmed)</th><th>Waiting for Nexo</th><th>Balance</th></tr></thead>
+                      <tbody>{summary.map(row => (
+                        <tr key={row.currency}><td>{row.currency}</td><td className="num">{fmt(row.total)}</td><td className="num">{fmt(row.paid)}</td>
+                          <td className="num">{row.pending ? fmt(row.pending) : "—"}</td><td className="num"><strong>{fmt(row.balance)}</strong></td></tr>
+                      ))}</tbody>
+                    </table></div>
+                  )}
+                  <CompanyPayments token={token} orderId={order.id} payments={payments} cancelled={order.status === "cancelled"} today={today}
+                    currencies={Array.from(new Set(items.map(item => item.currency as string)))} />
+                </div>
                 <div className="table-wrap order-table"><table>
                   <thead><tr><th></th><th>Code</th><th>Product</th><th>Quantity</th><th>Price</th><th>Total</th><th>Status</th></tr></thead>
                   <tbody>{items.map(item => (
@@ -62,17 +76,6 @@ export default async function CompanyOrdersPage({ params }: { params: Promise<{ 
                   ))}</tbody>
                 </table></div>
                 {order.note && <p className="small"><strong>Your note:</strong> {order.note}</p>}
-                {summary.length > 0 && (
-                  <div className="table-wrap"><table>
-                    <thead><tr><th>Currency</th><th>Order total</th><th>Paid (confirmed)</th><th>Waiting for Nexo</th><th>Balance</th></tr></thead>
-                    <tbody>{summary.map(row => (
-                      <tr key={row.currency}><td>{row.currency}</td><td className="num">{fmt(row.total)}</td><td className="num">{fmt(row.paid)}</td>
-                        <td className="num">{row.pending ? fmt(row.pending) : "—"}</td><td className="num"><strong>{fmt(row.balance)}</strong></td></tr>
-                    ))}</tbody>
-                  </table></div>
-                )}
-                <CompanyPayments token={token} orderId={order.id} payments={payments} cancelled={order.status === "cancelled"} today={today}
-                  currencies={Array.from(new Set(items.map(item => item.currency as string)))} />
               </details>
             );
           })}

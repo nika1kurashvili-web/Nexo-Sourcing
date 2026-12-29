@@ -203,3 +203,18 @@ test("company payments", () => {
     { currency: "USD", total: 50, paid: 60, pending: 0, balance: -10 }
   ]);
 });
+
+import { hideStaffNotes, sortPayments } from "../lib/company-orders.ts";
+
+test("a company never receives a payment note typed by Nexo", () => {
+  const rows = [{ id: "1", note: "our bank", entered_by: "staff" }, { id: "2", note: "my reference", entered_by: "company" }];
+  assert.deepEqual(hideStaffNotes(rows).map(row => row.note), [null, "my reference"]);
+  assert.equal(rows[0].note, "our bank");
+  assert.deepEqual(hideStaffNotes(undefined), []);
+});
+
+test("payments are listed oldest first", () => {
+  const rows = [{ id: "c", paid_on: "2026-12-29", created_at: "2" }, { id: "b", paid_on: "2026-12-29", created_at: "1" }, { id: "a", paid_on: "2026-12-22", created_at: "9" }];
+  assert.deepEqual(sortPayments(rows).map(row => row.id), ["a", "b", "c"]);
+  assert.deepEqual(sortPayments(null), []);
+});

@@ -1,7 +1,7 @@
 import { requireSourcingAccess } from "@/lib/auth";
 import { adminDb } from "@/lib/admin-db";
 import { BUCKET } from "@/lib/supplier-portal";
-import { lineProfit, lineTotals, paymentSummary, profitSummary } from "@/lib/company-orders";
+import { lineProfit, lineTotals, paymentMethodLabel, paymentSummary, profitSummary, sortPayments } from "@/lib/company-orders";
 import { loadCosts, photoUrlsFor } from "@/lib/company-order-data";
 import { balanceTone } from "@/lib/orders";
 import Link from "next/link";
@@ -22,7 +22,7 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
   const db = adminDb();
   const itemColumns = (prepared: boolean) => `sourcing_company_order_items(id,sku,product_id,product_name,quantity,unit_price,currency${prepared ? ",prepared_at" : ""})`;
   const orderColumns = (prepared: boolean, payments: boolean) =>
-    `id,order_no,status,note,created_at,sourcing_companies(name),${itemColumns(prepared)}${payments ? ",sourcing_company_payments(amount,currency,status)" : ""}`;
+    `id,order_no,status,note,created_at,sourcing_companies(name),${itemColumns(prepared)}${payments ? ",sourcing_company_payments(id,paid_on,amount,currency,method,note,status,entered_by,created_at)" : ""}`;
   const loadOrders = (prepared: boolean, payments: boolean) => db.from("sourcing_company_orders").select(orderColumns(prepared, payments))
     .order("created_at", { ascending: false }).limit(200);
   const loadProposals = (withProduct: boolean) => db.from("sourcing_company_proposals")
@@ -146,7 +146,7 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
             const items: any[] = order.sourcing_company_order_items ?? [];
             const totals = lineTotals(items.map(item => ({ quantity: Number(item.quantity), unit_price: item.unit_price === null ? null : Number(item.unit_price), currency: item.currency })));
             const status = STATUS[order.status] ?? STATUS.new;
-            const orderPayments: any[] = order.sourcing_company_payments ?? [];
+            const orderPayments: any[] = sortPayments(order.sourcing_company_payments);
             const summary = paymentSummary(items.map(item => ({ quantity: Number(item.quantity), unit_price: item.unit_price === null ? null : Number(item.unit_price), currency: item.currency })), orderPayments);
             const readyCount = items.filter(item => item.prepared_at).length;
             const profit = profitSummary(items.map(item => ({ quantity: Number(item.quantity), unit_price: item.unit_price === null ? null : Number(item.unit_price), currency: item.currency, costGel: item.product_id ? costOf.get(item.product_id) : null })), rates);
@@ -161,6 +161,7 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
                     <span className={`badge ${status.badge}`}>{status.label}</span>
                     {items.length > 0 && <span className={`badge ${readyCount === items.length ? "success" : ""}`}>{readyCount === items.length ? "✓ All ready" : `${readyCount} of ${items.length} ready`}</span>}
                     {profit.counted > 0 && <span className={`badge ${profit.profit >= 0 ? "success" : "danger"}`} title="Sell price minus landed cost, in GEL">Profit GEL {fmt(profit.profit)}</span>}
+                    {summary.filter(row => row.paid > 0).map(row => <span key={`paid-${row.currency}`} className="badge success">Paid {row.currency} {fmt(row.paid)}</span>)}
                     {summary.map(row => {
                       const tone = balanceTone(row);
                       return <span key={row.currency} className={`balance-pill ${tone}`}>{tone === "paid" ? `✓ ${row.currency} paid` : tone === "over" ? `▲ ${row.currency} ${fmt(Math.abs(row.balance))} over` : `${row.currency} ${fmt(row.balance)} to pay`}</span>;
@@ -168,6 +169,27 @@ export default async function CompanyOrdersPage({ searchParams }: { searchParams
                     {toConfirm > 0 && <span className="badge warning">{toConfirm} payment{toConfirm === 1 ? "" : "s"} to confirm</span>}
                   </span>
                 </summary>
+                <div className="order-fold-payments">
+                  <h3>Payments</h3>
+                  {orderPayments.length === 0 ? <div className="muted small">No payments recorded.</div> : (
+                    <div className="table-wrap order-table"><table>
+                      <thead><tr><th>Date</th><th>Amount</th><th>How</th><th>Note</th><th>Recorded by</th><th>Status</th></tr></thead>
+                      <tbody>{orderPayments.map(payment => (
+                        <tr key={payment.id}>
+                          <td>{payment.paid_on}</td>
+                          <td className="num">{payment.currency} {fmt(Number(payment.amount))}</td>
+                          <td>{paymentMethodLabel(payment.method)}</td>
+                          <td>{payment.note ?? "—"}</td>
+                          <td>{payment.entered_by === "company" ? "Company" : "You"}</td>
+                          <td><span className={`badge ${payment.status === "confirmed" ? "success" : "warning"}`}>{payment.status === "confirmed" ? "Confirmed" : "Waiting for you"}</span></td>
+                        </tr>
+                      ))}</tbody>
+                    </table></div>
+                  )}
+                  {summary.map(row => (
+                    <p className="small" key={row.currency}>{row.currency}: total {fmt(row.total)} − paid {fmt(row.paid)} = <strong>{fmt(row.balance)} left</strong>{row.pending ? <span className="muted"> · {fmt(row.pending)} waiting for confirmation</span> : null}</p>
+                  ))}
+                </div>
                 <div className="table-wrap order-table"><table>
                   <thead><tr><th></th><th>Code</th><th>Product</th><th>Quantity</th><th>Sell price</th><th>Total</th><th>Profit (GEL)</th><th>Ready</th></tr></thead>
                   <tbody>{items.map(item => (

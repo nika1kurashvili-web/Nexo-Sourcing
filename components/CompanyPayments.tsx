@@ -65,14 +65,17 @@ export function CompanyPayments({ token, orderId, payments, currencies, cancelle
         </table></div>
       )}
       {!cancelled && (
-        <form onSubmit={submit} className="form-grid four">
-          <label>Date<input type="date" name="paid_on" defaultValue={today} required /></label>
-          <label>Amount<input name="amount" inputMode="decimal" required placeholder="0.00" /></label>
-          <label>Currency<select name="currency" defaultValue={options[0]}>{options.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></label>
-          <label>Paid by<select name="method" defaultValue="transfer">{PAYMENT_METHODS.map(method => <option key={method.value} value={method.value}>{method.label}</option>)}</select></label>
-          <label style={{ gridColumn: "1 / -1" }}>Note (optional)<input name="note" maxLength={1000} placeholder="e.g. transfer reference" /></label>
-          <div><button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Record payment"}</button></div>
-        </form>
+        <details className="payment-add">
+          <summary>+ Record a payment</summary>
+          <form onSubmit={submit} className="form-grid four">
+            <label>Date<input type="date" name="paid_on" defaultValue={today} required /></label>
+            <label>Amount<input name="amount" inputMode="decimal" required placeholder="0.00" /></label>
+            <label>Currency<select name="currency" defaultValue={options[0]}>{options.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></label>
+            <label>Paid by<select name="method" defaultValue="transfer">{PAYMENT_METHODS.map(method => <option key={method.value} value={method.value}>{method.label}</option>)}</select></label>
+            <label style={{ gridColumn: "1 / -1" }}>Note (optional)<input name="note" maxLength={1000} placeholder="e.g. transfer reference" /></label>
+            <div><button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Record payment"}</button></div>
+          </form>
+        </details>
       )}
       {message && <div className={message.ok ? "notice success" : "notice"} role="status">{message.text}</div>}
     </div>
