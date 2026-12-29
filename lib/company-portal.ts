@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll, fetchAllIn } from "@/lib/db-rows";
+import { hideStaffNotes } from "@/lib/company-orders";
 import { availabilityOf, posCodesInStock, type Availability } from "@/lib/pos-stock";
 import { readCompanySession } from "@/lib/company-session";
 import { supplierDenied, supplierJson } from "@/lib/supplier-http";
@@ -109,6 +110,7 @@ export async function readCompanyOrders(token: string) {
     for (const row of photos.data ?? []) if (allowed.has(row.product_id)) withPhoto.add(row.product_id as string);
   }
   for (const order of orders) for (const item of order.sourcing_company_order_items ?? []) item.has_photo = !!item.product_id && withPhoto.has(item.product_id);
+  for (const order of orders) if (order.sourcing_company_payments) order.sourcing_company_payments = hideStaffNotes(order.sourcing_company_payments);
   return { companyName: name, orders };
 }
 
